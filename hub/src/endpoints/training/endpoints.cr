@@ -100,7 +100,7 @@ module Potluck
         Flags.raise(person, run, flag_request.contribution, flag_request.reason.strip)
         notice "Thank you. Your concern is public now, without your name"
       end
-      go "/training/#{run.slug}#concerns"
+      go "/training/#{run.slug}"
     end
   end
 end

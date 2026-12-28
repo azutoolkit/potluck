@@ -85,6 +85,29 @@ def test_a_cheat_is_refused(world, honest, started, how, reasons):
     assert result.kept and result.after_e6 < result.before_e6
 
 
+def noise(engine, start, round_, shard):
+    generator = torch.Generator().manual_seed(2)
+    return {name: tensor + torch.randn(tensor.shape, generator=generator) * 0.05 for name, tensor in start.items()}
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_the_first_round_is_fair(world, honest, seed):
+    """The model learns most in it, and pieces differ most. Good work was once refused here for how it mixed."""
+    done = {}
+
+    class Same(Contributor):
+        def work(self, engine, start, round_, shard):
+            if shard not in done:
+                done[shard] = engine.train(start, round_, shard)
+            return done[shard]
+
+    people = [Same(one.account) for one in honest]
+    result = world.run(seed=seed).round(1, people)
+    assert [verdict.reason for verdict in result.verdicts] == ["accepted"] * 4
+    result = world.run(seed=seed).round(1, people[:3] + [Cheat(noise)])
+    assert [verdict.reason for verdict in result.verdicts] == ["accepted"] * 3 + ["made_it_worse"]
+
+
 def test_an_audit_finds_work_on_other_data(world, honest, started):
     """Training on data of one's own can pass the quality test. Doing the same work again shows it."""
 

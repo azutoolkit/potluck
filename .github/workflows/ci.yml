@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  AUTH_THROTTLE_REGISTER: "1000"
+  AUTH_THROTTLE_LOGIN: "1000"
+  AUTH_THROTTLE_ADDRESS: "1000"
+
+jobs:
+  trainer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: trainer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e '.[dev]'
+      - run: ruff check . && ruff format --check .
+      - run: pytest -q
+
+  hub:
+    runs-on: ubuntu-latest
+    container: crystallang/crystal:1.22.3
+    # Link with lld: with the image's own linker a large Crystal program does not start (undefined symbol: environ).
+    env:
+      CC: cc -fuse-ld=lld
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/hub_test_db
+      REDIS_URL: redis://redis:6379
+    services: &services
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hub_test_db
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    defaults:
+      run:
+        working-directory: hub
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y libssl-dev libxml2-dev libyaml-dev libgmp-dev libevent-dev lld
+      - run: shards install
+      - run: crystal tool format --check src spec
+      - run: crystal run src/migrate.cr
+        env:
+          CRYSTAL_ENV: test
+      - run: crystal spec
+
+  everything:
+    runs-on: ubuntu-latest
+    env:
+      CC: cc -fuse-ld=lld
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/hub_test_db
+      REDIS_URL: redis://localhost:6379
+    services: *services
+    steps:
+      - uses: actions/checkout@v4
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: 1.22.3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: sudo apt-get update && sudo apt-get install -y libssl-dev libxml2-dev libyaml-dev libgmp-dev libevent-dev lld
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install ./trainer
+      - run: cd e2e && npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: cd hub && shards install
+      - run: e2e/run.sh

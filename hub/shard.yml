@@ -1,7 +1,7 @@
 name: hub
 version: 0.1.0
 authors:
-  - Your Name <your.email@example.com>
+  - The Potluck contributors
 crystal: '>= 1.22.1'
 license: MIT
 

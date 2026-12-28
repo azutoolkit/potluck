@@ -18,3 +18,4 @@ tmp
 *.dwarf
 Dockerfile
 .dockerignore
+storage

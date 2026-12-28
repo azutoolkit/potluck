@@ -10,7 +10,8 @@ WORKDIR /app
 COPY shard.yml shard.lock* ./
 RUN shards install
 COPY . .
-RUN mkdir -p bin && crystal build --release --no-debug src/server.cr -o bin/hub
+RUN mkdir -p bin && crystal build --release --no-debug src/server.cr -o bin/hub \
+ && for program in worker migrate maintainer; do crystal build --release --no-debug src/$program.cr -o bin/$program; done
 
 # Runtime stage: only the shared libraries the binary links against.
 FROM ubuntu:26.04
@@ -19,12 +20,15 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home-dir /app app
 WORKDIR /app
-COPY --from=build /app/bin/hub ./hub
+COPY --from=build /app/bin/ ./
 COPY --from=build /app/public ./public
 COPY --from=build /app/config ./config
+# Files of training runs. Mount a volume here, or they are gone with the container.
+RUN mkdir -p storage/blobs && chown -R app storage
+VOLUME /app/storage
 USER app
 
-# CSRF_SECRET (and SESSION_SECRET, once you generate authentication) are required in production:
+# CSRF_SECRET, SESSION_SECRET, CHAT_SECRET, SAFETY_MODEL, SAFETY_URL and DATABASE_URL are required in production:
 # pass them with `docker run -e`; they are deliberately not part of the image (.dockerignore keeps .env* out,
 # and real environment variables win over any .env file anyway).
 # TZ: Crystal cannot read the zone from /etc/localtime on this base image; override with `-e TZ=...`.

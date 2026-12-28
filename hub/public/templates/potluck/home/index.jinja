@@ -18,11 +18,11 @@
 </section>
 <section class="mt-12 grid gap-8 md:grid-cols-3">
   <div><h2 class="text-xl font-semibold">Train together</h2><p class="mt-2 text-base-content/80">Your computer takes a small piece, trains on it, and hands in the change. Good changes are merged into the model. Bad ones are refused, and the page says why.</p></div>
-  <div><h2 class="text-xl font-semibold">Check each other</h2><p class="mt-2 text-base-content/80">The record of a run cannot be rewritten without everyone noticing. One command repeats the checks on your own machine.</p></div>
+  <div><h2 class="text-xl font-semibold">Check each other</h2><p class="mt-2 text-base-content/80">Every entry of a run's record is tied to the one before it, so anyone who kept an earlier copy can tell when it was changed. One command repeats the checks on your own machine.</p></div>
   <div><h2 class="text-xl font-semibold">Chat</h2><p class="mt-2 text-base-content/80">Ask the community's models anything you like. People who share a computer go first when it is busy.</p></div>
 </section>
 <section class="mt-14">
-  <h2 class="text-2xl font-semibold">Training now</h2>
+  <h2 class="text-2xl font-semibold">Training</h2>
   <div class="mt-5 space-y-3">{% for run in runs %}{% include "helpers/_run_row.jinja" %}{% endfor %}
   {% if runs | length == 0 %}<p class="rounded-box border border-dashed border-base-300 p-6 text-base-content/80">No run has begun yet. The first one will show up here.</p>{% endif %}</div>
 </section>

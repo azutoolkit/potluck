@@ -21,6 +21,11 @@ describe Potluck::Releases do
     Potluck::PublicRecord.broken("first-run").should be_nil
   end
 
+  it "names the durable run by the model's file, so approvals of another model never fit" do
+    model = waiting_model
+    Potluck::ModelReleaseRun.run_id(model.id!).should end_with("-#{TrainingRun.find!(model.training_run_id).adapter[0, 32]}")
+  end
+
   it "does not count one maintainer twice" do
     model = waiting_model
     person = World.user("maintainer")

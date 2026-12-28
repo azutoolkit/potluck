@@ -10,7 +10,7 @@
     <a class="btn btn-outline btn-sm" href="/chat">New chat</a>
     <label class="block"><span class="sr-only">Search your chats</span><input class="input input-sm w-full" type="search" placeholder="Search titles" data-search></label>
     <nav class="min-h-0 flex-1 overflow-y-auto" aria-label="Your chats"><ul class="space-y-1" data-titles>{% for one in chats %}<li><a class="block truncate rounded-field px-3 py-2 text-sm hover:bg-base-200 {% if chat and chat.id == one.id %}bg-base-200 font-medium{% endif %}" href="/chat/{{ one.id }}" {% if chat and chat.id == one.id %}aria-current="page"{% endif %}>{{ one.title }}</a></li>{% endfor %}</ul></nav>
-    <p class="text-xs text-base-content/70">{{ used }} of {{ most }} messages today.{% if not sharing %} <a class="link" href="/account/agents">Share a computer</a> for more.{% endif %}</p>
+    <p class="text-xs text-base-content/70"><span data-used>{{ used }}</span> of {{ most }} messages today.{% if not sharing %} <a class="link" href="/account/agents">Share a computer</a> for more.{% endif %}</p>
   </div></aside>
   <section class="flex h-[calc(100dvh-7.5rem)] min-w-0 flex-col md:h-[calc(100dvh-4rem)]" aria-label="Chat">
     {% if chat %}<div class="flex items-center gap-2 border-b border-base-300 px-4 py-2"><h1 class="min-w-0 flex-1 truncate text-sm font-semibold" data-title>{{ chat.title }}</h1>

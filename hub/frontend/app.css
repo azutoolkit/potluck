@@ -18,6 +18,9 @@
   --color-primary: #17694a;
   --color-primary-content: #ffffff;
   --color-base-200: #f2f5f1;
+  --color-success: #1b7048;
+  --color-warning: #855300;
+  --color-error: #b3261e;
   --radius-box: 1rem;
   --radius-field: 0.625rem;
 }

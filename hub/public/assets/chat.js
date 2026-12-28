@@ -95,6 +95,8 @@
       var empty = $("empty");
       if (empty) empty.remove();
       box.value = "";
+      var used = document.querySelector("[data-used]");
+      if (used) used.textContent = Number(used.textContent) + 1;
       list.append(question(text));
       var item = answerBox(made.answer, made.model);
       list.append(item);

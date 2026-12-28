@@ -13,8 +13,4 @@ describe Potluck::ModelReleaseRun do
   it "waits for a person at second" do
     Azu::Runs.gate?(Potluck::ModelReleaseRun::NAME, "second").should_not be_nil
   end
-
-  it "has one run for one record" do
-    Potluck::ModelReleaseRun.run_id(7_i64).should eq "model_release-7"
-  end
 end

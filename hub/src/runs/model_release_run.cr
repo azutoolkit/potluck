@@ -47,9 +47,11 @@ module Potluck
       step :publish, PublishStep, input: {id: input(:id), first: output(:first, :by), second: output(:second, :by)}, retry: retry_policy(attempts: 3)
     end
 
-    # The run's id comes from the record's, so starting it again for the same record does nothing.
+    # Starting it again for the same model does nothing. The hash of the model's file is part of the name, because runs live
+    # in Redis: after a database was restored, or beside another hub, the number alone could meet the approvals of another
+    # model.
     def self.run_id(id : Int64) : String
-      "#{NAME}-#{id}"
+      "#{NAME}-#{id}-#{::TrainingRun.find!(::ReleasedModel.find!(id).training_run_id).adapter[0, 32]}"
     end
 
     def self.start(id : Int64, principal : Azu::Auth::Principal) : String

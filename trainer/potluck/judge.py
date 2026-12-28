@@ -17,6 +17,10 @@ from .tensors import Malformed, Tensors, add_scaled, cosine, norm, read, subtrac
 WORSE_ALONE = 1.5
 # In the merged model it is left out when the model is this much better without it.
 BETTER_WITHOUT = 1.02
+# But only work that is this much worse on its own than the usual work of the round. An average can be better without one
+# part of it although that part is good: the best work of a round must never be refused for how it mixes.
+# Measured in docs/training.md: 1.1 still refused honest work, 1.5 let noise through.
+WORSE_THAN_USUAL = 1.25
 TOO_LONG = 4.0  # times the usual length in the round
 TOO_SHORT = 0.05
 SAME = 0.9999
@@ -166,8 +170,12 @@ def judge(
     scales, merged, after = merge(accepted)
     # Leave out what harms the others, the worst first. Two cannot be told apart this way, so it takes three.
     while len(accepted) > 2:
-        without = {item.id: merge([other for other in accepted if other is not item])[2] for item in accepted}
-        worst = min(accepted, key=lambda item: without[item.id])
+        usual_loss = statistics.median(verdicts[item.id].loss_e6 for item in accepted)
+        suspects = [item for item in accepted if verdicts[item.id].loss_e6 > usual_loss * WORSE_THAN_USUAL]
+        if not suspects:
+            break
+        without = {item.id: merge([other for other in accepted if other is not item])[2] for item in suspects}
+        worst = min(suspects, key=lambda item: without[item.id])
         if after <= without[worst.id] * BETTER_WITHOUT:
             break
         reject(worst, "made_it_worse", verdicts[worst.id].loss_e6, verdicts[worst.id].audited)

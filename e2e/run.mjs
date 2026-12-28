@@ -4,6 +4,7 @@
 // Run e2e/run.sh. SHOTS=<folder> keeps screenshots.
 import { createRequire } from "node:module";
 import { spawn, execFileSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -90,11 +91,11 @@ async function computer(who, kind) {
 }
 
 try {
-  const [ana, ben, cleo, dev] = await Promise.all(["Ana", "Ben", "Cleo", "Dev"].map(join_));
+  const [ana, ben, cleo, dev, eve] = await Promise.all(["Ana", "Ben", "Cleo", "Dev", "Eve"].map(join_));
   for (const who of [ana, ben]) execFileSync("bash", ["-c", GRANT, "grant", "grant", who.email], { stdio: "pipe" });
   const [judge, ...trainers] = [await computer(ana, "judge"), await computer(ben, "train"), await computer(cleo), await computer(dev)];
-  await shot(dev.page, "computers");
-  say("four people joined, two are maintainers");
+  const cheater = await computer(eve);
+  say("five people joined, two are maintainers");
 
   await run("ana", ["example", join(home, "run"), "--slug", slug, "--rounds", "3"]);
   await run("ana", ["propose", HUB, join(home, "run")], judge);
@@ -106,12 +107,29 @@ try {
   await ben.page.getByText("The run has begun").waitFor();
   say("the run is approved");
 
+  // A file far above azu's limit for forms goes through, whole, and only for a judge.
+  const large = randomBytes(80_000_000), name = createHash("sha256").update(large).digest("hex");
+  const put = (token) => fetch(`${HUB}/agent/blobs/${name}`, { method: "PUT", body: large, headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await put(judge)).status, 200);
+  const back = Buffer.from(await (await fetch(`${HUB}/blobs/${name}`)).arrayBuffer());
+  assert.equal(createHash("sha256").update(back).digest("hex"), name);
+  say("a file of 80 MB went up and came back");
+
+  const cheating = spawn(process.env.PYTHON ?? "python3", [new URL("cheat.py", import.meta.url).pathname, HUB, slug], { env: { ...process.env, POTLUCK_TOKEN: cheater } });
+  let cheated = "";
+  for (const out of [cheating.stdout, cheating.stderr]) out.on("data", (data) => (cheated += data));
+  assert.equal(await new Promise((resolve) => cheating.on("exit", resolve)), 0, cheated);
+
   const visitor = await person("visitor");
   await visitor.goto(`${HUB}/training/${slug}`);
   cli("ana", ["judge", HUB, "--rest", "0.5", "--audits", "0.3"], judge);
   const workers = trainers.map((token, at) => cli(["ben", "cleo", "dev"][at], ["join", HUB, "--threads", "1", "--rest", "0.5"], token));
-  await until("the first refusal or merge", async () => (await visitor.getByText("Round 2 of 3").count()) > 0);
+  await until("the first merge", async () => (await visitor.getByText("Round 2 of 3").count()) > 0);
+  const refused = visitor.locator("tr", { hasText: `Eve ${stamp}` });
+  assert.match(await refused.innerText(), /Refused|Rejected|Not accepted/i);
+  assert.match(await refused.innerText(), /got worse with it|far too large|gave another result/);
   await shot(visitor, "training-live");
+  say("Eve handed in noise: refused, and the public page says why");
   say("a visitor without an account sees round 1 merged, on a page that updates itself");
   await until("the end of the run", async () => (await visitor.getByText("Two maintainers must agree").count()) > 0);
   for (const worker of workers) worker.kill("SIGINT");
@@ -147,7 +165,7 @@ try {
   await page.getByText(/and we share the/).waitFor({ timeout: 60000 });
   await page.getByRole("button", { name: "Send" }).waitFor();
   const answer = (await page.locator("[data-answer] [data-body]").last().innerText()).trim();
-  assert.match(answer, /^(soup|rice|bread|beans|curry|salad|stew|pie), and we share the/);
+  assert.match(answer, /^(soup|rice|bread|beans|curry|salad|stew|pie)[,?.] and we share the/);
   await shot(page, "chat");
   say(`the model that people trained answers: "${answer}"`);
 

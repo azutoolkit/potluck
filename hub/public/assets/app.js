@@ -20,10 +20,10 @@
       var mode = current();
       toggle.setAttribute("data-mode", mode);
       var label = $("[data-theme-label]", toggle);
-      var visible = mode === "system" ? "Auto" : mode === "light" ? "Light" : "Dark";
+      var visible = "Theme: " + (mode === "system" ? "auto" : mode);
       if (label) label.textContent = visible;
       // The accessible name starts with the visible text (WCAG 2.5.3, label in name).
-      toggle.setAttribute("aria-label", visible + " colour theme. Activate to change.");
+      toggle.setAttribute("aria-label", visible + ". Activate to change.");
     };
     toggle.hidden = false;
     toggle.addEventListener("click", function () {

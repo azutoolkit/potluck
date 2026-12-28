@@ -5,3 +5,6 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 /demo/
+node_modules/
+.env*
+!.env.example
