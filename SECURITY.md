@@ -21,7 +21,7 @@ Please report a problem privately, with GitHub's "Report a vulnerability" on thi
 | Protected by | Limit |
 |---|---|
 | A job is data, never code: fixed fields, `safetensors` files only, no code from models, every file checked by its hash | PyTorch and the tokenizer still read files from strangers. A flaw in them could be abused |
-| So the training runs in a process that can read only Python, system libraries and its own folder, can write only to that folder, has no network, and sees no other program (Landlock and seccomp on Linux, Seatbelt on macOS) | The one for macOS uses an interface that Apple calls deprecated. The graphics driver stays reachable. Memory and disk use are not limited |
+| So the training runs in a process that can read only Python, system libraries and its own folder, can write only to that folder, has no network, and sees no other program (Landlock and seccomp on Linux, Seatbelt on macOS) | **On macOS it can see the arguments and the environment of your other programs**, where some people keep keys: macOS offers no rule against that, and `potluck` says so when it starts. The lock for macOS uses an interface that Apple calls deprecated. The graphics driver stays reachable. Memory and disk use are not limited |
 | It never gets the token or the signing key | |
 | It is off until started, waits while on battery, and ends with the worker, also after a crash | |
 | The token does one thing: train. It cannot read chats, change the account or judge. The hub keeps only its hash, and it can be removed at any time | |

@@ -43,6 +43,8 @@ class Worker:
         self.hub, self.key, self.blobs, self.limits, self.say = hub, key, blobs, limits, say
         if limits.sandbox and (problem := sandbox.available()):
             raise sandbox.NoSandbox(problem)
+        if limits.sandbox and (note := sandbox.limit()):
+            say(note)
 
     def once(self, wanted: str | None = None) -> bool:
         """Does one piece of work. False when there is none now."""

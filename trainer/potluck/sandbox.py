@@ -134,6 +134,16 @@ def _sockets(network: bool) -> None:
     _check(_libc.prctl(_SECCOMP, 2, ctypes.c_char_p(program), 0, 0), "seccomp")
 
 
+def limit() -> str | None:
+    """What the sandbox cannot keep out here, for the person to know before it starts."""
+    if sys.platform == "darwin":
+        return (
+            "Note: macOS lets a locked-in program see what your other programs were started with (arguments and environment). "
+            "Your files stay closed. If you keep passwords or keys in environment variables, use another account of this Mac"
+        )
+    return None
+
+
 def _seatbelt(folder: Path, network: bool, programs: list[str]) -> None:
     import potluck
 
@@ -167,13 +177,10 @@ def _seatbelt(folder: Path, network: bool, programs: list[str]) -> None:
     (deny file-read-data file-write* (subpath "/private/etc") (subpath "/Users") (subpath "/Volumes"))
     (allow process-fork)
     (allow signal (target same-sandbox))
-    ; Facts about the machine and nothing about other programs: their arguments and environment, where secrets can be, are read
-    ; this way as well.
-    (deny sysctl-read)
-    (allow sysctl-read (sysctl-name-prefix "hw.") (sysctl-name-prefix "machdep.") (sysctl-name-prefix "vm.") (sysctl-name-prefix "net.")
-      (sysctl-name-prefix "kern.os") (sysctl-name-prefix "kern.max") (sysctl-name "kern.version") (sysctl-name "kern.hostname")
-      (sysctl-name "kern.argmax") (sysctl-name "kern.boottime") (sysctl-name "kern.usrstack64") (sysctl-name "kern.ngroups")
-      (sysctl-name "kern.iossupportversion") (sysctl-name "kern.secure_kernel") (sysctl-name "sysctl.name2oid"))
+    (allow sysctl-read)
+    ; Not the list of programs. No rule can keep back the arguments and environment of one whose number is known or guessed:
+    ; macOS gives them to every program of the same person. See `limit`.
+    (deny sysctl-read (sysctl-name-prefix "kern.proc"))
     (allow file-read-metadata)
     (allow file-read* process-exec* file-map-executable {places([*system, *python, *programs])})
     (allow file-read* file-write* {places([folder])})

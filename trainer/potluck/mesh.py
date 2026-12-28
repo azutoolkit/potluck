@@ -237,6 +237,8 @@ class Node:
 def _lock_or_not(sandboxed: bool, say: Say) -> bool:
     if sandboxed and (problem := sandbox.available()):
         raise sandbox.NoSandbox(problem)
+    if sandboxed and (note := sandbox.limit()):
+        say(note)
     if not sandboxed:
         say("Warning: mesh-llm is not locked in. It could reach your files if someone found a way to abuse it")
     return sandboxed

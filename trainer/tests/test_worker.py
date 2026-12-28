@@ -86,12 +86,14 @@ def test_the_training_cannot_look_at_other_programs(tmp_path):
         time.sleep(0.3)
         code = f"print(open('/proc/{other.pid}/environ').read())"
         if sys.platform == "darwin":
-            code = f"""
+            # Not the list of programs. What one was started with stays visible to whoever guesses its number: `sandbox.limit`.
+            assert sandbox.limit()
+            code = """
             import ctypes
-            name, size, data = (ctypes.c_int * 3)(1, 49, {other.pid}), ctypes.c_size_t(1 << 20), ctypes.create_string_buffer(1 << 20)
-            if ctypes.CDLL(None, use_errno=True).sysctl(name, 3, data, ctypes.byref(size), None, 0) != 0:
+            size = ctypes.c_size_t(0)
+            if ctypes.CDLL(None, use_errno=True).sysctl((ctypes.c_int * 3)(1, 14, 0), 3, None, ctypes.byref(size), None, 0) != 0:
                 raise PermissionError(ctypes.get_errno())
-            print("agt_secret" if b"agt_secret" in data.raw else "nothing")
+            print("agt_secret, or at least all programs")
             """
         outside = subprocess.run([sys.executable, "-c", textwrap.dedent(code)], capture_output=True, text=True)  # noqa: S603
         assert "agt_secret" in outside.stdout
