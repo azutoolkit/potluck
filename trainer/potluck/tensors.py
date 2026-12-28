@@ -56,6 +56,16 @@ def cosine(left: Tensors, right: Tensors) -> float:
     return sum(float((left[name].double() * right[name].double()).sum()) for name in left) / size
 
 
+def likeness(items: list[Tensors]) -> torch.Tensor:
+    """The cosine of each with each, as a table. Layer by layer, so that it takes little memory however many there are."""
+    table = torch.zeros(len(items), len(items), dtype=torch.float64)
+    for name in items[0] if items else ():
+        rows = torch.stack([item[name].flatten() for item in items]).double()
+        table += rows @ rows.T
+    sizes = table.diagonal().sqrt()
+    return table / torch.outer(sizes, sizes)
+
+
 def subtract(left: Tensors, right: Tensors) -> Tensors:
     return {name: left[name].float() - right[name].float() for name in left}
 

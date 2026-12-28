@@ -10,7 +10,7 @@ from .engine import Engine
 from .job import Job
 from .record import RecordError, signed_by, statement
 from .store import BlobError
-from .tensors import Malformed, Tensors, add_scaled, cosine, norm, read, subtract
+from .tensors import Malformed, Tensors, add_scaled, cosine, likeness, norm, read, subtract
 
 # Alone, a contribution may make the hidden test this much worse: honest work on a small shard is noisy, and the noise of
 # many cancels out when they are merged. Work against the goal is far above it.
@@ -24,6 +24,11 @@ WORSE_THAN_USUAL = 1.25
 TOO_LONG = 4.0  # times the usual length in the round
 TOO_SHORT = 0.05
 SAME = 0.9999
+# Honest pieces of a round point the same way, even when each alone does little: measured from 0.18 up, noise at 0.01 and
+# reversed work below 0. A piece that points elsewhere is not refused for it, its training is done again.
+# Measured in docs/training.md. How much a piece helps cannot tell: late in a run most honest work looks harmful alone.
+ELSEWHERE = 0.05
+LESS_THAN_USUAL = 0.5  # or with less than this part of the usual likeness
 AUDIT_MATCH = 0.95  # different GPUs round differently; other data or no training is far below this
 
 
@@ -90,6 +95,25 @@ def shares(job: Job, parts: list[tuple[str, str, int]]) -> dict[str, int]:
     return {id_: int(1e6 * weight[account] * examples / by_account[account]) for id_, account, examples in parts}
 
 
+def stands_out(like: list[list[float]], proven: set[int]) -> int | None:
+    """The piece that agrees least with the others, if that is so little that its work must be done again. *like* is the
+    cosine of each with each. Those in *proven* were done again already, and the others must agree with them too: a
+    majority of cheats agrees with itself."""
+    everybody = range(len(like))
+
+    def agrees(one: int, others: list[int]) -> float:
+        size = sum(like[a][b] for a in others for b in others)
+        return sum(like[one][other] for other in others) / size**0.5 if size > 0 else 0.0
+
+    usual = [agrees(one, [other for other in everybody if other != one]) for one in everybody]
+    limit = max(ELSEWHERE, statistics.median(usual) * LESS_THAN_USUAL)
+    open_ = [one for one in everybody if one not in proven]
+    found = [(usual[one], one) for one in open_ if usual[one] < limit]
+    if proven:
+        found += [(match, one) for one in open_ if (match := agrees(one, sorted(proven))) < ELSEWHERE]
+    return min(found)[1] if found else None
+
+
 def judge(
     engine: Engine,
     run: str,
@@ -132,7 +156,7 @@ def judge(
     # Length first: it is cheap, and a huge change would spoil every later comparison.
     lengths = {id_: norm(change) for id_, change in changes.items()}
     usual = statistics.median(lengths.values()) if lengths else 0.0
-    seen: list[Submission] = []
+    sound: list[Submission] = []
     for submission in ordered:
         if submission.id not in changes:
             continue
@@ -141,10 +165,20 @@ def judge(
             reject(submission, "too_large")
         elif length == 0 or length < usual * TOO_SHORT:
             reject(submission, "no_work")
-        elif any(cosine(changes[submission.id], changes[other.id]) > SAME for other in seen):
+        else:
+            sound.append(submission)
+    like = likeness([changes[submission.id] for submission in sound]).tolist()
+    row = {submission.id: number for number, submission in enumerate(sound)}
+    seen: list[Submission] = []
+    for submission in sound:
+        if any(like[row[submission.id]][row[other.id]] > SAME for other in seen):
             reject(submission, "duplicate")  # the first one to send it keeps it
         else:
             seen.append(submission)
+
+    def same_again(submission: Submission) -> bool:
+        again = subtract(engine.train(start, round_, submission.shard), start)
+        return cosine(changes[submission.id], again) >= AUDIT_MATCH
 
     accepted: list[Submission] = []
     for submission in seen:
@@ -154,13 +188,23 @@ def judge(
             reject(submission, "made_it_worse", e6(loss))
             continue
         audited = bool(audit(submission))
-        if audited:
-            again = subtract(engine.train(start, round_, submission.shard), start)
-            if cosine(change, again) < AUDIT_MATCH:
-                reject(submission, "failed_audit", e6(loss), True)
-                continue
+        if audited and not same_again(submission):
+            reject(submission, "failed_audit", e6(loss), True)
+            continue
         verdicts[submission.id] = Verdict(submission.id, True, "accepted", e6(loss), audited)
         accepted.append(submission)
+
+    # Whose work points elsewhere does not lose it for that. It is done again, and that decides.
+    while accepted:
+        table = [[like[row[one.id]][row[other.id]] for other in accepted] for one in accepted]
+        odd = stands_out(table, {number for number, item in enumerate(accepted) if verdicts[item.id].audited})
+        if odd is None:
+            break
+        if same_again(accepted[odd]):
+            verdicts[accepted[odd].id].audited = True
+        else:
+            reject(accepted[odd], "failed_audit", verdicts[accepted[odd].id].loss_e6, True)
+            accepted.pop(odd)
 
     def merge(items: list[Submission]) -> tuple[dict[str, int], Tensors, float]:
         scales = shares(job, [(item.id, item.account, item.examples) for item in items])

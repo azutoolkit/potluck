@@ -40,7 +40,7 @@ numbers took 17 times as long as with 32 bits (49 s a step, not 2.8 s). So `potl
 | The file changes nothing | Below a twentieth of the usual length |
 | The same work was handed in before | Practically the same direction as earlier work |
 | The model is better without it | Alone it is 1.5 times worse on the hidden test; or it is 1.25 times worse than the round's usual work **and** the merged model is better without it |
-| Doing the work again gave another result | An audit: the same training done once more points elsewhere |
+| Doing the work again gave another result | An audit: the same training done once more points elsewhere. Some pieces are drawn by chance, and every piece that stands out is done again |
 
 The rest is merged, weighted by examples, with a cap per account. A round that made the model worse is dropped.
 
@@ -58,7 +58,42 @@ model, the first round refused:
 | 1.5 (the same four runs) | 0 of 18 | 3 of 36 |
 
 The cheats were flipped changes, noise of two strengths, one cheat among 4 or 6 people, without audits. This is a small
-test on a tiny model. **Measure it again before the first run with a real one.**
+test on a tiny model that learns very fast. With a real one it was not enough, as the next part shows.
+
+### Work that points elsewhere
+
+A real model learns slowly. Then nothing gets 1.25 times worse, and the judge used to take reversed work and noise. So it also
+compares the directions: honest pieces of a round point the same way, although each has other texts. A piece that agrees with the
+others by less than 0.05, or by less than half of what is usual in the round, is **not refused for it**. The judge does its training again,
+and only that decides. Work that was done again and was right then counts as the measure for the others, so a majority of cheats
+is found too. Somebody alone in a round has nobody to agree with, so that work is always done again.
+
+| Agreement with the rest of the round | Measured |
+|---|---|
+| Honest work, first to last round | 0.18 to 0.95 |
+| Noise | -0.01 to 0.01 |
+
+SmolLM2-135M, one round of four pieces, no audits by chance. The hidden test began at 4.840; with honest work only it reached 4.577:
+
+| Bad pieces of 4 | Before | Now |
+|---|---|---|
+| 1 reversed | accepted, 4.729 | refused, 4.577 |
+| 1 noise | accepted, 4.657 | refused, 4.577 |
+| 2 reversed | accepted, no progress | not measured |
+| 3 reversed | not measured | refused, 4.610 |
+
+How much a piece helps is no measure for this. In seven runs with only honest people on the tiny model, 197 of 464 pieces made it worse
+when added alone, mostly in late rounds, although together they helped. None was refused, and 2 were done again without need.
+
+**What this does not find:** work that points mostly the right way and hides something small, and a round in which all cheat in the
+same way. Audits by chance are for the first (`potluck judge --audits`), and for the second a round that made the model worse is dropped.
+Not measured: graphics cards, and data in which the pieces differ much from each other. There more work is done again, but none is refused for it.
+
+### How many helpers one judge can follow
+
+SmolLM2-135M on 4 processor cores, 48 hidden texts, pieces of 50 steps that take a helper 58 s: judging took 20 s for 4 pieces, 33 s for 8
+and 62 s for 16, without audits. 95% of it is the hidden test. An audit takes as long as the piece did. With one in ten done again, that
+is about 5 to 6 helpers as fast as the judge before judging takes longer than training (calculated, not timed).
 
 ## Is it as good as one computer?
 
