@@ -88,6 +88,11 @@ choice between them.
 
 ### The hub's own choice against one add-on
 
+The hub compares the words of a question with 300 public examples of each expert (`hub/src/services/chat/experts.cr`) and leaves
+it with General unless another expert is clearly likelier. The examples come from what the experts may learn from. The way of
+counting and the margin of 5 were chosen on 400 other questions of each part from there, and were committed before the choice saw
+a hidden question.
+
 Not measured yet. This one decides.
 
 ### The first run was thrown away
