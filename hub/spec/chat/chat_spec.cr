@@ -25,7 +25,7 @@ end
 describe Potluck::Vault do
   it "opens what it sealed, in the same chat only, and sees a change" do
     sealed = Potluck::Vault.seal(1_i64, "grüße 🍲")
-    sealed.should_not contain("gr")
+    Base64.decode_string(sealed).should_not contain("grüße")
     Potluck::Vault.open(1_i64, sealed).should eq("grüße 🍲")
     Potluck::Vault.seal(1_i64, "grüße 🍲").should_not eq(sealed)
     expect_raises(Potluck::Vault::Broken) { Potluck::Vault.open(2_i64, sealed) }
@@ -158,8 +158,8 @@ describe Potluck::Conversations do
     expect_raises(Potluck::Rounds::Refused) { Potluck::Conversations.ask(user, nil, "hello", "small") }
     run = World.running(shards: 1)
     work = World.work(run, World.computer(user)[0], World::Key.new, "a")
-    Potluck::Rounds.next_round
-    Potluck::Rounds.close(run.slug, 1, [World.verdict(work)], run.adapter, 1_i64, 1_i64, true)
+    Potluck::Rounds.next_round(run.proposer_id)
+    Potluck::Rounds.close(run.proposer_id, run.slug, 1, [World.verdict(work)], run.adapter, 1_i64, 1_i64, true)
     Potluck::Conversations.ask(user, nil, "hello", "small")
   ensure
     ENV.delete("CHAT_DAILY")

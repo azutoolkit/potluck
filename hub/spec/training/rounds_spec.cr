@@ -17,11 +17,11 @@ describe Potluck::Rounds do
     works = [World.work(run, ana, World::Key.new, "a"), World.work(run, ben, World::Key.new, "b")]
     works.map(&.position).sort!.should eq([0, 1])
 
-    due = Potluck::Rounds.next_round.not_nil!
+    due = Potluck::Rounds.next_round(run.proposer_id).not_nil!
     due.round_state.should eq("judging")
     merged = World.file("adapter 1")
-    Potluck::Rounds.close(run.slug, 1, works.map { |work| World.verdict(work) }, merged, 2_000_000_i64, 1_000_000_i64, true)
-    model = Potluck::Rounds.finish(run.slug, World.file("test"), World::SALT)
+    Potluck::Rounds.close(run.proposer_id, run.slug, 1, works.map { |work| World.verdict(work) }, merged, 2_000_000_i64, 1_000_000_i64, true)
+    model = Potluck::Rounds.finish(run.proposer_id, run.slug, World.file("test"), World::SALT)
 
     model.status.should eq("waiting")
     TrainingRun.find!(run.id!).adapter.should eq(merged)
@@ -82,8 +82,8 @@ describe Potluck::Rounds do
     person = World.user
     run = World.running(shards: 3, rounds: 2)
     works = Array.new(3) { |number| World.work(run, World.computer(person)[0], World::Key.new, "bad #{number}") }
-    Potluck::Rounds.next_round
-    Potluck::Rounds.close(run.slug, 1, works.map { |work| World.verdict(work, "duplicate") }, run.adapter, 1_i64, 1_i64, false)
+    Potluck::Rounds.next_round(run.proposer_id)
+    Potluck::Rounds.close(run.proposer_id, run.slug, 1, works.map { |work| World.verdict(work, "duplicate") }, run.adapter, 1_i64, 1_i64, false)
     agent, _ = World.computer(person)
     refused(/paused/) { Potluck::Rounds.lease(agent, run.slug, World::Key.new.public) }
     person = User.find!(person.id!)
@@ -102,40 +102,40 @@ describe Potluck::Rounds do
   it "takes verdicts only for every contribution, and shares that add up" do
     run = World.running(shards: 1)
     work = World.work(run, World.computer(World.user)[0], World::Key.new, "a")
-    refused(/does not wait/) { Potluck::Rounds.close(run.slug, 1, [World.verdict(work)], run.adapter, 1_i64, 1_i64, true) }
-    Potluck::Rounds.next_round
-    refused(/one sound verdict/) { Potluck::Rounds.close(run.slug, 1, [] of Potluck::Rounds::Verdict, run.adapter, 1_i64, 1_i64, true) }
+    refused(/does not wait/) { Potluck::Rounds.close(run.proposer_id, run.slug, 1, [World.verdict(work)], run.adapter, 1_i64, 1_i64, true) }
+    Potluck::Rounds.next_round(run.proposer_id)
+    refused(/one sound verdict/) { Potluck::Rounds.close(run.proposer_id, run.slug, 1, [] of Potluck::Rounds::Verdict, run.adapter, 1_i64, 1_i64, true) }
     contradiction = Potluck::Rounds::Verdict.new(work.public_id, true, "duplicate", 1_i64, false, 1_i64)
-    refused(/one sound verdict/) { Potluck::Rounds.close(run.slug, 1, [contradiction], run.adapter, 1_i64, 1_i64, true) }
-    refused(/dropped round/) { Potluck::Rounds.close(run.slug, 1, [World.verdict(work)], World.file("other"), 1_i64, 1_i64, false) }
+    refused(/one sound verdict/) { Potluck::Rounds.close(run.proposer_id, run.slug, 1, [contradiction], run.adapter, 1_i64, 1_i64, true) }
+    refused(/dropped round/) { Potluck::Rounds.close(run.proposer_id, run.slug, 1, [World.verdict(work)], World.file("other"), 1_i64, 1_i64, false) }
   end
 
   it "keeps the hidden test it promised" do
     run = World.running(shards: 1)
     work = World.work(run, World.computer(World.user)[0], World::Key.new, "a")
-    refused(/not at its end/) { Potluck::Rounds.finish(run.slug, World.file("test"), World::SALT) }
-    Potluck::Rounds.next_round
-    Potluck::Rounds.close(run.slug, 1, [World.verdict(work)], run.adapter, 1_i64, 1_i64, true)
-    refused(/not the test/) { Potluck::Rounds.finish(run.slug, World.file("an easier test"), World::SALT) }
+    refused(/not at its end/) { Potluck::Rounds.finish(run.proposer_id, run.slug, World.file("test"), World::SALT) }
+    Potluck::Rounds.next_round(run.proposer_id)
+    Potluck::Rounds.close(run.proposer_id, run.slug, 1, [World.verdict(work)], run.adapter, 1_i64, 1_i64, true)
+    refused(/not the test/) { Potluck::Rounds.finish(run.proposer_id, run.slug, World.file("an easier test"), World::SALT) }
   end
 
   it "leaves a run to the judge who has its hidden test" do
     run = World.running(shards: 1)
     World.work(run, World.computer(World.user)[0], World::Key.new, "a")
-    Potluck::Rounds.next_round(skip: ["another", run.slug]).should be_nil
+    Potluck::Rounds.next_round(run.proposer_id, skip: ["another", run.slug]).should be_nil
     TrainingRun.find!(run.id!).round_state.should_not eq("judging")
-    Potluck::Rounds.next_round(skip: ["another"]).not_nil!.slug.should eq(run.slug)
+    Potluck::Rounds.next_round(run.proposer_id, skip: ["another"]).not_nil!.slug.should eq(run.slug)
   end
 
   it "judges a round whose time is over with what came, and waits on when nothing came" do
     run = World.running(shards: 2)
     with_fake_clock do |clock|
       clock.advance(3.hours)
-      Potluck::Rounds.next_round.should be_nil
+      Potluck::Rounds.next_round(run.proposer_id).should be_nil
       World.work(run, World.computer(World.user)[0], World::Key.new, "a")
-      Potluck::Rounds.next_round.should be_nil
+      Potluck::Rounds.next_round(run.proposer_id).should be_nil
       clock.advance(3.hours)
-      Potluck::Rounds.next_round.not_nil!.round_state.should eq("judging")
+      Potluck::Rounds.next_round(run.proposer_id).not_nil!.round_state.should eq("judging")
     end
   end
 
@@ -170,5 +170,15 @@ describe Potluck::Blobs do
     expect_raises(Potluck::Blobs::Refused) { Potluck::Blobs.put(Digest::SHA256.hexdigest("x" * 11), IO::Memory.new("x" * 11), 10_i64) }
     expect_raises(Potluck::Blobs::Refused) { Potluck::Blobs.path("../../etc/passwd") }
     Dir.children(Potluck::Blobs.folder).none?(&.ends_with?(".part")).should be_true
+  end
+
+  it "reads a file to the end that is there already" do
+    text = "x" * 200_000
+    sha = World.file(text)
+    again = IO::Memory.new(text)
+    Potluck::Blobs.put(sha, again, 1_000_000_i64)
+    again.pos.should eq(text.size)
+    File.size(Potluck::Blobs.path(sha)).should eq(text.size)
+    expect_raises(Potluck::Blobs::Refused) { Potluck::Blobs.put(sha, IO::Memory.new(text), 10_i64) }
   end
 end

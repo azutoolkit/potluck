@@ -26,6 +26,7 @@ def check(address: str, blobs: Blobs, audits: int, checkpoint: tuple[int, str] |
     run = Run(name, entries)
     needed = {*run.job.base.values(), run.job.data, run.proposal["adapter"], *(round_["adapter"] for round_ in run.rounds)}
     needed |= {run.submissions[id_]["sha256"] for id_, verdict in run.verdicts.items() if verdict["accepted"]}
+    needed |= {verdict["repeat"]["sha256"] for verdict in run.verdicts.values() if verdict.get("repeat")}
     if run.finished:
         needed.add(run.finished["test"])
     say(f"files: {len(needed)} to check")

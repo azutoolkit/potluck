@@ -56,7 +56,9 @@ class LocalRun:
         at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         return append(self.entries, self.chain, kind, at, body)
 
-    def round(self, number: int, contributors: list[Contributor], audit: Callable = lambda submission: False) -> Result:
+    def round(
+        self, number: int, contributors: list[Contributor], audit: Callable = lambda submission: False, helpers=None, **more
+    ) -> Result:
         self.write("round.opened", round=number, start=self.adapter)
         start = read(self.blobs.get(self.adapter), self.engine.adapter())
         submissions = []
@@ -79,9 +81,12 @@ class LocalRun:
             )
             submissions.append(item)
         hidden = read_texts(self.hidden_file)
-        result = judge(self.engine, self.chain, number, self.adapter, submissions, self.blobs.get, hidden, audit)
+        result = judge(self.engine, self.chain, number, self.adapter, submissions, self.blobs.get, hidden, audit, helpers, **more)
         for verdict in result.verdicts:
-            self.write("contribution.judged", **vars(verdict))
+            body = {name: value for name, value in vars(verdict).items() if name != "repeat"}
+            if verdict.repeat:
+                body["repeat"] = {"sha256": verdict.repeat, "by": helpers.done()[verdict.id][1]}
+            self.write("contribution.judged", **body)
         self.adapter = self.blobs.put(dump(result.adapter)) if result.kept else self.adapter
         self.write(
             "round.closed",

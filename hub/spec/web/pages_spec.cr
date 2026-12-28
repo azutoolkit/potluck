@@ -65,11 +65,11 @@ describe "The page of a run" do
     agent, _ = World.computer(World.user)
     key = World::Key.new
     first = World.work(run, agent, key, "a")
-    Potluck::Rounds.next_round
-    Potluck::Rounds.close(run.slug, 1, [World.verdict(first)], World.file("adapter 1"), 900_000_i64, 800_000_i64, true)
+    Potluck::Rounds.next_round(run.proposer_id)
+    Potluck::Rounds.close(run.proposer_id, run.slug, 1, [World.verdict(first)], World.file("adapter 1"), 900_000_i64, 800_000_i64, true)
     second = World.work(TrainingRun.find!(run.id!), agent, key, "b")
-    Potluck::Rounds.next_round
-    Potluck::Rounds.close(run.slug, 2, [World.verdict(second, "made_it_worse")], World.file("adapter 1"), 800_000_i64, 950_000_i64, false)
+    Potluck::Rounds.next_round(run.proposer_id)
+    Potluck::Rounds.close(run.proposer_id, run.slug, 2, [World.verdict(second, "made_it_worse")], World.file("adapter 1"), 800_000_i64, 950_000_i64, false)
     run = TrainingRun.find!(run.id!)
     shown = Potluck::Views.run(run)
     {shown[:first_loss], shown[:last_loss], shown[:change]}.should eq({"0.900", "0.800", "−0.100"})
@@ -246,7 +246,7 @@ describe "Members' computers" do
     computer.request("PUT", "/agent/blobs/#{sha}?run=first-run", body: "mine").status_code.should eq(200)
     signature = key.sign(Potluck::Signature.statement("first-run", 1, 0, lease["start"].as_s, sha, 10))
     computer.post("/agent/submit_contribution", json: {run: "first-run", round: 1, shard: 0, sha256: sha, examples: 10, signature: signature}).json["status"].should eq("waiting")
-    {"next", "close", "finish", "runs"}.each { |path| computer.post("/agent/judging/#{path}", json: {run: run.slug}).status_code.should eq(403) }
+    {"next", "close", "finish", "runs", "repeats", "take_repeat", "repeated"}.each { |path| computer.post("/agent/judging/#{path}", json: {run: run.slug}).status_code.should eq(403) }
     {"/chat", "/account", "/maintainer"}.each { |path| computer.get(path).status_code.should_not eq(200) }
   end
 

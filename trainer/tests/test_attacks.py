@@ -6,10 +6,10 @@ import pickle
 import pytest
 import torch
 
-from potluck.judge import Submission, judge
+from potluck.judge import Submission, judge, standing_out
 from potluck.local import Contributor
 from potluck.record import public_key, sign
-from potluck.tensors import dump, read
+from potluck.tensors import cosine, dump, likeness, read
 
 
 class Cheat(Contributor):
@@ -66,7 +66,7 @@ def started(world):
     ("how", "reasons"),
     [
         (flipped, {"made_it_worse"}),
-        (garbage, {"made_it_worse"}),
+        (garbage, {"made_it_worse", "failed_audit"}),
         (oversized, {"too_large"}),
         (nothing, {"no_work"}),
         (almost_nothing, {"no_work"}),
@@ -105,7 +105,71 @@ def test_the_first_round_is_fair(world, honest, seed):
     result = world.run(seed=seed).round(1, people)
     assert [verdict.reason for verdict in result.verdicts] == ["accepted"] * 4
     result = world.run(seed=seed).round(1, people[:3] + [Cheat(noise)])
-    assert [verdict.reason for verdict in result.verdicts] == ["accepted"] * 3 + ["made_it_worse"]
+    assert [verdict.reason for verdict in result.verdicts] == ["accepted"] * 3 + ["failed_audit"]
+
+
+def remembered(world, **changes):
+    """People of a run whose work is trained once, however often it is judged."""
+    done = {}
+
+    class Same(Contributor):
+        def work(self, engine, start, round_, shard):
+            if (round_, shard) not in done:
+                done[round_, shard] = engine.train(start, round_, shard)
+            return done[round_, shard]
+
+    return [Same(f"c{number}") for number in range(world.job(**changes).shards)]
+
+
+@pytest.mark.parametrize("cheats", [1, 2, 3])
+@pytest.mark.parametrize("how", [flipped, garbage])
+def test_cheats_are_found_when_the_model_learns_slowly(world, how, cheats):
+    """Then no piece changes the result much, and bad ones used to be taken. Three of four is a majority of cheats."""
+    slow = {"lr_e6": 20}
+    run = world.run(**slow)
+    people = remembered(world, **slow)
+    result = run.round(1, [Cheat(how) for _ in range(cheats)] + people[cheats:])
+    assert result.after_e6 > result.before_e6 * 0.8  # it does learn slowly
+    assert [verdict.accepted for verdict in result.verdicts] == [False] * cheats + [True] * (4 - cheats)
+    assert {verdict.reason for verdict in result.verdicts[:cheats]} <= {"failed_audit", "duplicate"}
+    assert result.kept
+
+
+def test_honest_work_is_taken_to_the_end_of_a_run(world):
+    """When there is little left to learn, most pieces look harmful alone, and together they still help."""
+    changes = {"rounds": 8, "lr_e6": 5000}
+    run = world.run(**changes)
+    for number in range(1, 9):
+        result = run.round(number, remembered(world, **changes))
+        assert [verdict.reason for verdict in result.verdicts] == ["accepted"] * 4
+    assert any(verdict.loss_e6 > result.before_e6 for verdict in result.verdicts)
+
+
+def test_who_has_nobody_to_compare_with_is_done_again(world):
+    alone = {"shards": 1}
+    assert world.run(**alone).round(1, remembered(world, **alone)).verdicts[0].audited
+    verdict = world.run(**alone | {"lr_e6": 20}).round(1, [Cheat(garbage)]).verdicts[0]
+    assert (verdict.accepted, verdict.reason) == (False, "failed_audit")
+
+
+def test_who_stands_out():
+    def table(*directions):
+        rows = torch.nn.functional.normalize(torch.tensor(directions, dtype=torch.float64), dim=1)
+        return (rows @ rows.T).tolist()
+
+    good, near, bad = (1.0, 0.3, 0.0), (1.0, 0.0, 0.3), (-1.0, 0.1, 0.0)
+    assert standing_out(table(good, near), set()) == []
+    assert standing_out(table(good, near, bad), set()) == [2]
+    assert standing_out(table(good, near, bad), {2}) in ([0, 1], [1, 0])  # the odd one was right, so the others are asked
+    assert standing_out(table(good, near, bad), {0, 1, 2}) == []
+    assert standing_out(table(good), set()) == [0]
+
+
+def test_likeness_is_the_cosine_of_each_with_each():
+    items = [{"a": torch.randn(4, 3), "b": torch.randn(5)} for _ in range(4)]
+    table = likeness(items)
+    assert all(abs(float(table[a, b]) - cosine(items[a], items[b])) < 1e-9 for a in range(4) for b in range(4))
+    assert likeness([]).tolist() == []
 
 
 def test_an_audit_finds_work_on_other_data(world, honest, started):

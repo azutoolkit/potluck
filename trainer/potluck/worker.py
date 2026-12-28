@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +26,11 @@ class Limits:
     gpu_share: float = 0.8
     battery: bool = False  # also work without mains power
     sandbox: bool = True
+    less_memory: bool = False  # True: always. False: when the usual way might not fit
+
+
+class OutOfMemory(RuntimeError):
+    pass
 
 
 def on_battery() -> bool:
@@ -64,6 +70,16 @@ class Worker:
 
     def work(self, lease: dict) -> None:
         run, round_, shard, start = lease["run"], lease["round"], lease["shard"], lease["start"]
+        with self.trained(run, round_, shard, start) as (job, result):
+            sha, examples = sha256(result.read_bytes()), len(job.lines(round_, shard))
+            self.hub.upload(sha, result, run)
+        signature = sign(self.key, statement(run, round_, shard, start, sha, examples))
+        body = {"run": run, "round": round_, "shard": shard, "sha256": sha, "examples": examples, "signature": signature}
+        self.say(f"Handed in as {self.hub.call('POST', '/agent/submit_contribution', body)['id']}")
+
+    @contextmanager
+    def trained(self, run: str, round_: int, shard: int, start: str):
+        """Trains one piece in the locked-in process, and gives the job and the file with the result."""
         proposal = self.hub.record(run)[0]["body"]
         job = Job.read(proposal["job"])
         needed = [*job.base.values(), job.data, start]
@@ -77,16 +93,18 @@ class Worker:
                 shutil.copyfile(self.blobs.path(sha), folder / "blobs" / sha)
             task = {"job": job.dump(), "round": round_, "shard": shard, "start": start, "threads": self.limits.threads}
             task |= {"gpu_share": self.limits.gpu_share, "sandbox": self.limits.sandbox}
-            (folder / "task.json").write_text(json.dumps(task))
-            self._train(folder, job.steps)
-            result = folder / "out.safetensors"
-            sha, examples = sha256(result.read_bytes()), len(job.lines(round_, shard))
-            self.hub.upload(sha, result, run)
-        signature = sign(self.key, statement(run, round_, shard, start, sha, examples))
-        body = {"run": run, "round": round_, "shard": shard, "sha256": sha, "examples": examples, "signature": signature}
-        self.say(f"Handed in as {self.hub.call('POST', '/agent/submit_contribution', body)['id']}")
+            try:
+                self._train(folder, job.steps, task | {"less_memory": self.limits.less_memory or None})
+            except OutOfMemory:
+                if self.limits.less_memory:
+                    raise
+                self.say("There was not enough memory. Trying again with less, now and from here on")
+                self.limits.less_memory = True
+                self._train(folder, job.steps, task | {"less_memory": True})
+            yield job, folder / "out.safetensors"
 
-    def _train(self, folder: Path, steps: int) -> None:
+    def _train(self, folder: Path, steps: int, task: dict) -> None:
+        (folder / "task.json").write_text(json.dumps(task))
         # Nothing of this program's surroundings goes along: no token, no other secret from the environment.
         kept = {name: os.environ[name] for name in ("PATH", "LANG", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES") if name in os.environ}
         command = [sys.executable, "-I", "-m", "potluck.child", str(folder), str(os.getpid())]
@@ -95,15 +113,20 @@ class Worker:
             try:
                 for line in process.stdout:
                     told = json.loads(line)
-                    if told["step"] % max(1, steps // 4) == 0:
+                    if "note" in told:
+                        self.say(f"  {told['note']}")
+                    elif told["step"] % max(1, steps // 4) == 0:
                         self.say(f"  step {told['step']} of {steps}, loss {told['loss']}")
                 code = process.wait()
             finally:
                 process.kill()
                 process.wait()
         if code != 0:
-            last = (folder / "errors.txt").read_text(errors="replace").strip().splitlines()[-1:]
-            raise RuntimeError(f"the training stopped: {last[0] if last else code}")
+            said = (folder / "errors.txt").read_text(errors="replace").strip()
+            last = said.splitlines()[-1:]
+            # -9: Linux ends the program that takes the most when the computer has nothing left.
+            full = code == -9 or any(words in said for words in ("out of memory", "can't allocate memory", "MemoryError"))
+            raise (OutOfMemory if full else RuntimeError)(f"the training stopped: {last[0] if last else code}")
 
     def forever(self, wanted: str | None = None, rest: float = 15.0) -> None:
         quiet, pause = False, rest

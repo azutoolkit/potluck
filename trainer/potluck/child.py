@@ -35,7 +35,11 @@ def main() -> None:
     if torch.cuda.is_available():
         torch.cuda.set_per_process_memory_fraction(task["gpu_share"])
     job, blobs = Job.read(task["job"]), Blobs(folder / "blobs")
-    engine = Engine(job, unpack_base(job, blobs, folder / "models"), read_texts(blobs.get(job.data)))
+    engine = Engine(
+        job, unpack_base(job, blobs, folder / "models"), read_texts(blobs.get(job.data)), None, task["less_memory"], task["gpu_share"]
+    )
+    if engine.less_memory:
+        print(json.dumps({"note": "Using less memory. It takes longer, and the result is the same"}), flush=True)
     start = read(blobs.get(task["start"]), engine.adapter())
 
     def tell(step: int, loss: float) -> None:

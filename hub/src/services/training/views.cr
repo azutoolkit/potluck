@@ -62,7 +62,7 @@ module Potluck
     # The newest work on a run. *me* is who reads the page, to mark what is theirs.
     def self.contributions(run : ::TrainingRun, me : ::User? = nil, most : Int32 = 100)
       works = ::Contribution.where(training_run_id: run.id!).order(id: :desc).limit(most).all
-      names = names(works.map(&.user_id))
+      names = names(works.map(&.user_id) + works.compact_map(&.repeated_by))
       before = closed(run).to_h { |round| {round[:round], round[:before]} }
       concerns = ::Flag.where(training_run_id: run.id!).all.map(&.contribution_id).tally
       entries = submissions(run, most)
@@ -74,7 +74,7 @@ module Potluck
          examples: work.examples, size: Blobs.size(work.sha256).try(&.humanize_bytes(format: :JEDEC)) || "", status: work.status,
          reason: REASONS[work.reason]? || "Waits for the end of the round", rule: work.reason, sha256: work.sha256,
          loss: waiting || work.loss_e6 == 0 ? "" : loss(work.loss_e6), change: difference ? change(difference) : "", better: (difference || 0) <= 0,
-         audited: work.audited, concerns: concerns[work.public_id]? || 0, key: work.public_key, seq: entry.try(&.seq) || 0,
+         audited: work.audited, again_by: work.repeated_by.try { |id| names[id]? || "Former member" } || "", concerns: concerns[work.public_id]? || 0, key: work.public_key, seq: entry.try(&.seq) || 0,
          hash: entry.try(&.entry_hash) || "", prev: entry.try(&.prev) || "", at: entry.try(&.at) || ""}
       end
     end

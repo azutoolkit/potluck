@@ -64,7 +64,7 @@ def join(arguments) -> None:
 
     _can_lock_in(arguments)
     hub, home, blobs = _hub(arguments)
-    limits = Limits(arguments.threads, arguments.gpu_share, arguments.on_battery, not arguments.without_sandbox)
+    limits = Limits(arguments.threads, arguments.gpu_share, arguments.on_battery, not arguments.without_sandbox, arguments.less_memory)
     worker = Worker(hub, home.key(hub.token), blobs, limits, say)
     if not limits.sandbox:
         say("Warning: the training is not locked in. It could reach your files if someone found a way to abuse it")
@@ -97,7 +97,7 @@ def judge(arguments) -> None:
 
     hub, home, blobs = _hub(arguments)
     say(f"Judging for {hub.address}. Press Ctrl+C to stop")
-    Validator(hub, home, blobs, arguments.audits, say).forever(arguments.rest)
+    Validator(hub, home, blobs, arguments.audits, say, arguments.only_mine, patience=arguments.patience).forever(arguments.rest)
 
 
 def maintain(arguments) -> None:
@@ -110,6 +110,8 @@ def maintain(arguments) -> None:
     parts = {"judge": ["judge"], "mesh": ["mesh"], "serve": ["serve"]}
     for name in arguments.without:
         parts.pop(name)
+    if arguments.only_mine and "judge" in parts:
+        parts["judge"].append("--only-mine")
     say(f"Working for {hub.address}: {', '.join(parts)}. Press Ctrl+C to stop")
     command = [sys.executable, "-m", "potluck.cli"]
 
@@ -244,6 +246,7 @@ def main(arguments: list[str] | None = None) -> int:
     one.add_argument("--run", help="only work on this run")
     one.add_argument("--threads", type=int, default=0, help="processor threads to use")
     one.add_argument("--gpu-share", type=float, default=0.8, help="part of the graphics memory to use, up to 1")
+    one.add_argument("--less-memory", action="store_true", help="always train in the slower way that needs less memory")
     one.add_argument("--on-battery", action="store_true", help="also work without mains power")
     one.add_argument("--once", action="store_true", help="do one piece of work and stop")
     one.add_argument("--rest", type=float, default=15, help=argparse.SUPPRESS)
@@ -272,10 +275,13 @@ def main(arguments: list[str] | None = None) -> int:
 
     one = command("judge", judge, "maintainers: judge and merge rounds", hub=True)
     one.add_argument("--audits", type=float, default=0.1, help="share of the work to repeat")
+    one.add_argument("--only-mine", action="store_true", help="repeat no work for the runs of other maintainers")
     one.add_argument("--rest", type=float, default=5, help=argparse.SUPPRESS)
+    one.add_argument("--patience", type=float, default=0, help=argparse.SUPPRESS)
 
     one = command("maintain", maintain, "maintainers: judge, mesh and serve at once, beside the hub", hub=True)
     one.add_argument("--without", action="append", default=[], choices=["judge", "mesh", "serve"], help="leave one of them out")
+    one.add_argument("--only-mine", action="store_true", help="repeat no work for the runs of other maintainers")
 
     one = command("propose", propose, "maintainers: propose a run", hub=True)
     one.add_argument("folder", help="with run.json, data.jsonl, test.jsonl and base/")

@@ -140,8 +140,10 @@ try {
 
   const visitor = await person("visitor");
   await visitor.goto(`${HUB}/training/${slug}`);
-  cli("ana", ["judge", HUB, "--rest", "0.5", "--audits", "0.3"], judge);
-  const workers = trainers.map((token, at) => cli(["ben", "cleo", "dev"][at], ["join", HUB, "--threads", "1", "--rest", "0.5"], token));
+  // Another maintainer's judge repeats work for this run. Ana's waits for it, because this training is over in a moment.
+  cli("ben-judges", ["judge", HUB, "--rest", "0.5"], await computer(ben, "judge"));
+  cli("ana", ["judge", HUB, "--rest", "0.5", "--audits", "0.7", "--patience", "20"], judge);
+  const workers = trainers.map((token, at) => cli(["ben", "cleo", "dev"][at], ["join", HUB, "--threads", "1", "--rest", "0.5", ...(at === 1 ? ["--less-memory"] : [])], token));
   await allow(dev, workers[2]);
   say("Dev connected a computer without copying a token");
   await until("the first merge", async () => (await visitor.getByText("Round 2 of 3").count()) > 0);
@@ -159,6 +161,12 @@ try {
 
   const checked = await run("visitor", ["verify", `${HUB}/training/${slug}`, "--audits", "1"]);
   assert.match(checked, /Everything fits/);
+  assert.match(checked, /repeats: \d+ pieces were done again by other maintainers/);
+  await visitor.goto(`${HUB}/training/${slug}`);
+  assert.ok(await visitor.getByText(`Repeated by Ben ${stamp}`).count(), "the page does not say who repeated work");
+  assert.ok(!(await visitor.locator("tr", { hasText: `Repeated by Ben ${stamp}` }).filter({ has: visitor.locator("td", { hasText: new RegExp(`^\\s*Ben ${stamp}\\s*$`) }) }).count()), "Ben repeated his own work");
+  await shot(visitor, "training-repeated");
+  say("another maintainer's computer repeated work, and the public page says so");
   say(`verified from outside:\n${checked.trim().replace(/^/gm, "        ")}`);
 
   await ana.page.goto(`${HUB}/chat`);
@@ -204,7 +212,15 @@ try {
     await talk.getByLabel("Your message").fill(text);
     await talk.getByRole("button", { name: "Send", exact: true }).click();
     const body = talk.locator("[data-answer]").nth(before).locator("[data-body]");
-    await until("an answer", async () => (await body.count()) && (await body.innerText()).trim() && (await talk.locator("[data-stop]").isHidden()), 90);
+    const note = async () => (await talk.locator("[data-answer]").nth(before).locator("[data-note]").allInnerTexts()).join(" ").trim();
+    const asked = Date.now();
+    await until("an answer", async () => {
+      assert.ok(!/No answer came/.test(await note()), `no answer after ${Date.now() - asked} ms, to: ${text}`);
+      return (await body.count()) && (await body.innerText()).trim() && (await talk.locator("[data-stop]").isHidden());
+    }, 100).catch(async (error) => {
+      if (SHOTS) await shot(talk, "chat-failed");
+      throw new Error(`${error.message}. The page says: ${await talk.locator("main").innerText()}`);
+    });
     return (await body.innerText()).trim();
   };
   assert.match(await ask("what did ana bring to the park?"), /and we share the/);

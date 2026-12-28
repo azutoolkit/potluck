@@ -28,7 +28,8 @@ module Potluck
     # Stores what *io* gives, when it has this hash and is not longer than *limit*.
     def self.put(sha256 : String, io : IO, limit : Int64) : Nil
       target = path(sha256)
-      return if File.exists?(target)
+      # Read to the end all the same: who still sends when the answer comes sees a broken connection, not the answer.
+      return File.open(File::NULL, "w") { |nowhere| copy(io, nowhere, Digest::SHA256.new, limit) } if File.exists?(target)
       Dir.mkdir_p(folder)
       temporary = "#{target}.#{Random::Secure.hex(6)}.part"
       begin

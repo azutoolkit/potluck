@@ -41,9 +41,10 @@ Please report a problem privately, with GitHub's "Report a vulnerability" on thi
 
 | Protected by | Limit |
 |---|---|
-| Every change is judged on a hidden test. Broken, copied, oversized and harmful ones are refused | **A hidden backdoor can pass**: a change that works well and misbehaves on a secret word is not found by a quality test |
-| No account gets more than 40% of a round, unless there are too few people to share the rest | One person can have several accounts. If most people in a round cheat together, they win it |
+| Every change is judged on a hidden test. Broken, copied, oversized and harmful ones are refused. One that points elsewhere than the others is trained again by the judge, and refused if the result differs | **A hidden backdoor can pass**: a change that works well and misbehaves on a secret word is not found by a quality test |
+| No account gets more than 40% of a round, unless there are too few people to share the rest | One person can have several accounts. A majority of cheats is found when one honest piece is among theirs and points elsewhere. If all cheat together, only the hidden test and audits by chance are left |
 | A random part of the work is repeated (10% by default) | What was not repeated was only judged by its result |
+| Other maintainers' computers may repeat it. None can get work refused: before that, the run's own judge repeats it. None gets the hidden test, or work of its own person | **A maintainer who works with a cheat can let bad work pass** by sending it back as the repeat. 1 in 10 is checked once more, so some of it is missed. The record names who repeated what |
 | A run needs two maintainers to start and two to be released. One can stop it or take the model out | Maintainers together can do harm. The record shows what they did |
 | Refused work earns nothing. Three refusals in a week pause an account, and a maintainer can lift it | |
 

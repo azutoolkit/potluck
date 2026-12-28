@@ -111,6 +111,7 @@ def verify(
         engine = Engine(job, unpack_base(job, blobs, Path(folder)), texts, on)
         like = engine.adapter()
 
+        repeats = 0
         for round_ in run.rounds:
             number, start = round_["round"], read(blobs.get(round_["start"]), like)
             accepted = []
@@ -122,6 +123,11 @@ def verify(
                 said = statement(chain, number, body["shard"], round_["start"], body["sha256"], body["examples"])
                 _need(signed_by(body["key"], body["signature"], said), f"{id_} has a wrong signature")
                 _need(body["examples"] == len(job.lines(number, body["shard"])), f"{id_} claims other work")
+                if repeat := verdict.get("repeat"):
+                    _need(bool(verdict["audited"]) and repeat["by"] != body["contributor"], f"{id_} was repeated by who handed it in")
+                    change, again = (subtract(read(blobs.get(sha), like), start) for sha in (body["sha256"], repeat["sha256"]))
+                    _need(cosine(change, again) >= AUDIT_MATCH, f"{id_} is not what came out when it was repeated")
+                    repeats += 1
                 accepted.append((body, verdict))
             _need(
                 len({body["shard"] for body, _ in accepted}) == len(accepted),
@@ -147,6 +153,8 @@ def verify(
             else:
                 _need(round_["adapter"] == round_["start"], f"round {number} was dropped but changed the model")
         say(f"merges: {len(run.rounds)} rounds repeated, every file matches")
+        if repeats:
+            say(f"repeats: {repeats} pieces were done again by other maintainers, and their files match")
 
         if run.finished:
             test_sha, salt = run.finished["test"], run.finished["salt"]

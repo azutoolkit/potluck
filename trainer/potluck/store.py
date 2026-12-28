@@ -14,6 +14,11 @@ class BlobError(Exception):
     pass
 
 
+def hash_of(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
 class Blobs:
     """A folder of files, each named by its hash. Reading checks the hash again."""
 
@@ -38,8 +43,7 @@ class Blobs:
 
     def move(self, file: Path) -> str:
         """Takes a file that lies in the same place, however large it is."""
-        with file.open("rb") as data:
-            sha = hashlib.file_digest(data, "sha256").hexdigest()
+        sha = hash_of(file)
         os.replace(file, self.path(sha))
         return sha
 
@@ -54,9 +58,8 @@ class Blobs:
 
     def sound(self, sha: str) -> bool:
         """Whether the file is still what its name says. One that is not goes."""
-        with self.path(sha).open("rb") as data:
-            if hashlib.file_digest(data, "sha256").hexdigest() == sha:
-                return True
+        if hash_of(self.path(sha)) == sha:
+            return True
         self.path(sha).unlink()
         return False
 

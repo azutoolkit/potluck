@@ -70,6 +70,7 @@ PotluckDB = Azu::CQL.schema :hub_db do
     bigint :loss_e6
     bigint :scale_e6
     boolean :audited, default: "false"
+    bigint :repeated_by, null: true
     timestamps
     index [:training_run_id, :round]
     index [:user_id]
@@ -115,6 +116,19 @@ PotluckDB = Azu::CQL.schema :hub_db do
     bigint :second_by, null: true
     text :file, null: true
     timestamps
+  end
+
+  table :repeats do
+    primary :id, Int64
+    bigint :training_run_id
+    integer :round
+    text :contribution_id
+    bigint :agent_id
+    bigint :user_id
+    timestamp :leased_until
+    text :sha256
+    timestamps
+    index [:training_run_id, :round, :contribution_id], unique: true
   end
 
   table :reports do
