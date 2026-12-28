@@ -7,7 +7,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 
@@ -206,6 +206,18 @@ try {
   }, 120);
   await shot(ana.page, "maintainer-computers");
   const talk = dev.page;
+  // What mesh-llm itself says. The hub does not log it, because it can hold a piece of a chat.
+  const raw = async (text) => {
+    const mesh = `http://127.0.0.1:${process.env.MESH_PORT ?? "9338"}/v1`;
+    const models = (await (await fetch(`${mesh}/models`)).json()).data.map((model) => model.id);
+    const said = [`On ${cpus()[0].model}, the mesh has ${models.join(", ") || "no model"}`];
+    for (const model of models) for (const stream of [false, true]) {
+      const body = JSON.stringify({ model, stream, temperature: 0, max_tokens: 40, messages: [{ role: "user", content: text }] });
+      const answer = await fetch(`${mesh}/chat/completions`, { method: "POST", body, headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(20_000) });
+      said.push(`${answer.status} ${(await answer.text()).slice(0, 1500)}`);
+    }
+    return said.join("\n");
+  };
   const ask = async (text) => {
     await talk.goto(`${HUB}/chat`); // a new chat each time: the tiny model never learned longer conversations
     const before = await talk.locator("[data-answer]").count();
@@ -219,7 +231,7 @@ try {
       return (await body.count()) && (await body.innerText()).trim() && (await talk.locator("[data-stop]").isHidden());
     }, 100).catch(async (error) => {
       if (SHOTS) await shot(talk, "chat-failed");
-      throw new Error(`${error.message}. The page says: ${await talk.locator("main").innerText()}`);
+      throw new Error(`${error.message}. The page says: ${await talk.locator("main").innerText()}\n${await raw(text).catch(String)}`);
     });
     return (await body.innerText()).trim();
   };
