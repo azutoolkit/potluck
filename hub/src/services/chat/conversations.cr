@@ -153,7 +153,7 @@ module Potluck
     end
 
     private def key(user : ::User) : String
-      "potluck:messages:#{Azu::Clock.now.to_utc.to_s("%F")}:#{user.id}"
+      "potluck:messages:#{Azu::Clock.now.to_utc.to_s("%F")}:#{user.public_id!}"
     end
   end
 
