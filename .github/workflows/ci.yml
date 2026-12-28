@@ -127,3 +127,29 @@ jobs:
           curl -sf http://localhost:4000/ | grep -q "belongs to" || { docker logs hub; exit 1; }
           docker exec hub sh -c "touch storage/blobs/x && rm storage/blobs/x"
           test "$(docker inspect -f '{{.State.Running}}' worker)" = true || { docker logs worker; exit 1; }
+
+  # What the README tells a new maintainer to do.
+  quick-start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --profile maintain build
+      - run: docker compose up -d --wait
+      - name: The hub answers, makes an invitation, and keeps its secrets when it starts again
+        run: |
+          set -eu
+          curl -sf http://localhost:4000/ > /dev/null
+          link=$(docker compose exec -T hub ./start.sh ./maintainer invite | grep -o 'http://localhost:4000/invite/[^ ]*')
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' "$link")" = http://localhost:4000/login
+          test "$(docker compose exec -T hub stat -c %a storage/secrets.env)" = 600
+          before=$(docker compose exec -T hub sha256sum storage/secrets.env)
+          docker compose restart hub
+          docker compose up -d --wait
+          test "$(docker compose exec -T hub sha256sum storage/secrets.env)" = "$before"
+      - name: The maintainer's command finds a sandbox, and asks to be allowed
+        run: |
+          set -eu
+          docker compose run --rm -T --entrypoint python maintain -c "from potluck import sandbox; assert sandbox.available() is None, sandbox.available()"
+          docker compose run -d --name maintain maintain
+          for _ in $(seq 30); do docker logs maintain 2>&1 | grep -q "The code is" && exit 0; sleep 1; done
+          docker logs maintain; docker compose logs hub; exit 1

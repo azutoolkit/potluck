@@ -18,7 +18,7 @@ module Potluck
         runs: runs.map { |run| Views.run(run).merge({mine: run.proposer_id == me.id}) },
         models: waiting.map { |model| {id: model.id, name: model.name, status: model.status, first: !model.first_by.nil?, mine: model.first_by == me.id} },
         flags: ::Flag.where(answer: "").order(id: :asc).limit(100).all.map { |flag| {id: flag.id, contribution: flag.contribution_id, reason: flag.reason} },
-        reports: Reports.open, computers: Answerers.desk, center: !Answerers.center.nil?, paused: paused
+        steps: FirstSteps.list(hub_address), reports: Reports.open, computers: Answerers.desk, center: !Answerers.center.nil?, paused: paused
     end
 
     private def paused

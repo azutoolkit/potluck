@@ -5,10 +5,8 @@
 <div class="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6" data-live="/account/agents">
   {% if token != "" %}
   <section class="card-box border-2 border-primary p-5">
-    <h1 class="text-lg font-bold tracking-tight">Two steps on that computer</h1>
-    <p class="mt-3 text-sm">First install the worker (Linux 6.2 or newer, Python 3.11 or newer), in a copy of the project:</p>
-    <p class="command mt-2"><code>pip install ./trainer</code></p>
-    <p class="mt-4 text-sm">Then connect it. It asks for the token below, which is shown only once:</p>
+    <h1 class="text-lg font-bold tracking-tight">The token, shown only once</h1>
+    <p class="mt-3 text-sm">Give it to the command below as <code>POTLUCK_TOKEN</code> in its environment:</p>
     <p class="command mt-2"><code id="connect">potluck {{ command }} {{ address }}</code><button type="button" data-copy-from="#connect" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p>
     <p class="command mt-2"><code id="agent-token">{{ token }}</code><button type="button" data-copy-from="#agent-token" data-copy-secret hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p>
     <p class="mt-3 text-sm text-base-content/80">Whoever has the token can work in the name of this computer. Do not share it.</p>
@@ -30,6 +28,23 @@
       <div class="p-4"><dt class="eyebrow">Chats answered</dt><dd class="mt-1 font-mono text-lg font-bold tabular-nums">{{ answered }}</dd></div>
     </dl>
   </div>
+  <section class="card-box border-2 border-primary/40 p-5"><h2 class="font-bold tracking-tight">Add a computer</h2>
+    <ol class="mt-4 grid gap-5 text-sm lg:grid-cols-2">
+      <li class="min-w-0"><p class="font-medium">1. Once: get the potluck command</p><p class="mt-1 text-base-content/80">For Linux 6.2 or newer, and Macs with Apple Silicon. It needs <a class="link" href="https://docs.astral.sh/uv/getting-started/installation/" rel="noreferrer">uv</a>, which brings Python along. The first time takes a few minutes, and up to 6 GB on Linux.</p>
+        <p class="command mt-2"><code id="install">uv tool install "{{ package }}"</code><button type="button" data-copy-from="#install" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p></li>
+      <li class="min-w-0"><p class="font-medium">2. Start it, and allow it in the browser</p><p class="mt-1 text-base-content/80">To train:</p>
+        <p class="command mt-1"><code id="join">potluck join {{ address }}</code><button type="button" data-copy-from="#join" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p>
+        <p class="mt-2 text-base-content/80">Or to answer chats, if <a class="link" href="#answering">you agree with this</a>:</p>
+        <p class="command mt-1"><code id="answer">potluck answer {{ address }}</code><button type="button" data-copy-from="#answer" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p></li>
+    </ol>
+    <p class="mt-4 text-sm text-base-content/80">It shows a code and opens this site, where you allow it. It works only while you run it, cannot change your account, and you can remove it at any time.</p>
+    <details class="mt-4 text-sm" data-keep="by-hand"><summary class="cursor-pointer font-medium">With a token instead, for a script or a container</summary>
+      <form action="/account/agents" method="post" class="mt-3 grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">{{ csrf_tag | safe }}
+        <label class="block"><span class="font-medium">Name, only for you</span><input class="input mt-1 w-full" type="text" name="name" maxlength="60" placeholder="Living room PC" autocomplete="off" required></label>
+        <label class="block"><span class="font-medium">What it does</span><select class="select mt-1 w-full" name="kind"><option value="train">Trains</option><option value="answer">Answers chats</option>{% if maintainer %}<option value="judge">Judges and merges</option><option value="mesh">Connects the hub with computers that answer</option>{% endif %}</select></label>
+        <button class="btn bg-base-100" type="submit">Make a token</button>
+      </form></details>
+  </section>
   <div class="grid gap-6 lg:grid-cols-2">
     <div class="min-w-0 space-y-6">
       <section class="card-box border-2 border-success/40 p-5"><h2 class="flex items-center gap-2 text-sm font-semibold text-success"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"/></svg>What the sandbox keeps out</h2><p class="mt-2 text-sm text-base-content/80">Your computer gets numbers and texts to train on, never a program. The training runs locked in: it cannot open your files or use the network. Without a sandbox the worker does not start.</p></section>
@@ -41,12 +56,6 @@
         </div>
         <p class="command mt-4"><code id="start" data-start>potluck join {{ address }}</code><button type="button" data-copy-from="#start" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p>
         <p class="mt-3 text-xs text-base-content/75">There is no limit yet for temperature or bandwidth, and it does not pause by itself while you use the computer.</p></section>
-      <section class="card-box p-5"><h2 class="text-sm font-semibold">Add a computer</h2><p class="mt-1 text-sm text-base-content/80">It works only while you run it. It cannot change your account, and you can remove it at any time.</p>
-        <form action="/account/agents" method="post" class="mt-4 space-y-3">{{ csrf_tag | safe }}
-          <label class="block"><span class="text-sm font-medium">Name, only for you</span><input class="input mt-1 w-full" type="text" name="name" maxlength="60" placeholder="Living room PC" autocomplete="off" required></label>
-          <label class="block"><span class="text-sm font-medium">What it does</span><select class="select mt-1 w-full" name="kind"><option value="train">Trains</option><option value="answer">Answers chats</option>{% if maintainer %}<option value="judge">Judges and merges</option><option value="mesh">Connects the hub with computers that answer</option>{% endif %}</select></label>
-          <button class="btn btn-primary" type="submit">Add</button>
-        </form></section>
       <section class="card-box p-5" id="answering"><h2 class="text-sm font-semibold">Answering chats</h2><ul class="mt-2 list-disc space-y-1.5 pl-5 text-sm text-base-content/80">
         <li>A maintainer has to approve the computer first, and can remove it.</li>
         <li>Questions of other people reach your computer as readable text. You are not told who asked. Do not look at them or keep them.</li>

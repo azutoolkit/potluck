@@ -35,7 +35,7 @@ module Potluck
 
     def call : JsonAnswer
       content_type "application/json"
-      run = Rounds.next_round || return JsonAnswer.new({waiting: false})
+      run = Rounds.next_round(skip: next_request.skip.split(',')) || return JsonAnswer.new({waiting: false})
       works = ::Contribution.where(training_run_id: run.id!, round: run.round).order(id: :asc).all
       names = works.map(&.user_id).uniq!.to_h { |id| {id, ::User.find!(id).public_id!} }
       JsonAnswer.new({

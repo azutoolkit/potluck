@@ -14,7 +14,8 @@ azu jobs:worker              # another one: runs the release of models
 |---|---|
 | `azu verify --json` | Formatting, compiling, run models and all specs |
 | `npm run build:css` | Rebuilds `public/assets/app.css` after a change in `frontend/` or the templates |
-| `crystal run src/maintainer.cr -- grant EMAIL` | Makes somebody a maintainer (`revoke` takes it back) |
+| `crystal run src/maintainer.cr -- invite` | Prints a link that makes one person a maintainer, once, within two days |
+| `crystal run src/maintainer.cr -- revoke EMAIL` | Takes it back |
 
 The specs sign in often, so set `AUTH_THROTTLE_REGISTER`, `AUTH_THROTTLE_LOGIN` and `AUTH_THROTTLE_ADDRESS` to `1000`
 for them. All other settings are in [.env.example](.env.example).

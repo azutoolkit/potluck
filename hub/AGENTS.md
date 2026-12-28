@@ -94,7 +94,7 @@ Read it there instead of answering from memory: these libraries change between r
 - Templates autoescape. Use `| safe` only on HTML this application built itself (the CSRF tag), never on a
   value that came from a user. Every form carries the CSRF field.
 - An AI agent reaches the app only at `/mcp` and below `/agent/`, through `AgentAccess.gate` (`src/initializers/agents.cr`), with a
-  token a person made at `/account/agents`. Only the token's digest is stored. Never log a token or put one in a spec: specs
+  token a person allowed at `/connect` or made at `/account/agents`. Only the token's digest is stored. Never log a token or put one in a spec: specs
   use `SpecAgent::TOKEN` (`spec/support/spec_agent.cr`).
 - A new tool is an endpoint below `/agent/` (`azu generate mcp_tool`). It works for `AgentAccess.person(principal!)`, the person the
   agent acts for: it reads and writes that person's records and answers 404 for anyone else's.

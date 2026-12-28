@@ -146,8 +146,9 @@ module Potluck
 
     # A round that waits for its judge, now closed to contributors. The same one again until it is judged, so a
     # validator that crashed goes on. A round whose time is over is judged with what came in.
-    def self.next_round : ::TrainingRun?
+    def self.next_round(skip : Array(String) = [] of String) : ::TrainingRun?
       ::TrainingRun.where(status: "running").order(id: :asc).all.each do |candidate|
+        next if skip.includes?(candidate.slug)
         due = change(candidate.id!) do |run|
           run.round_state = "ready" if run.round_state == "open" && over?(run)
           run.round_state = "judging" if run.round_state == "ready"

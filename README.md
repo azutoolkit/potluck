@@ -24,84 +24,76 @@ Open AI models that people train together, in public, on their own computers. Th
 5. At the end the hidden test is published. Two maintainers must agree before the model gets into the chat, and one can
    take it out again.
 
-## Try it on one computer
+## Share your computer
 
-You need [Crystal](https://crystal-lang.org) 1.22.1 or newer, the [azu command](https://azutoolkit.org), PostgreSQL, Redis,
-and Python 3.11 or newer on Linux.
-
-```bash
-python3 -m venv .venv && . .venv/bin/activate && pip install ./trainer
-```
-
-Keep the secrets in `hub/.env`, which Git ignores. Without them, chats cannot be read after a restart.
+You need Linux 6.2 or newer, or a Mac with Apple Silicon, and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Get the `potluck` command once. It brings its own Python, and takes up to 6 GB on Linux:
 
 ```bash
-for name in CSRF_SECRET SESSION_SECRET CHAT_SECRET; do echo "$name=$(openssl rand -hex 32)"; done > hub/.env
+uv tool install "https://github.com/azutoolkit/potluck/archive/refs/heads/main.zip#subdirectory=trainer"
 ```
+
+If your terminal does not find `potluck` afterwards, run `uv tool update-shell` and open a new one. To update it, run the same
+command with `--reinstall`.
+
+Then start it with the address of a hub. There is no public one yet.
 
 ```bash
-cd hub && shards install && azu db:setup && azu serve
+potluck join https://hub.example
 ```
 
-In a second terminal, for the release of models:
+It shows a code and opens the hub's page, where you sign in and allow this computer. That is all. Next time `potluck join` is
+enough. To answer chats instead of training, use `potluck answer`; a maintainer has to approve the computer first.
+
+## Start a hub
+
+You need Docker and a copy of this project. The first start takes some minutes, because it builds everything:
 
 ```bash
-cd hub && azu jobs:worker
+docker compose up --build -d
 ```
 
-Create two accounts at http://localhost:4000 and make both maintainers:
+Make a link that turns its reader into a maintainer, open it, and create an account. A second maintainer needs a link of
+their own, because runs and models need two people:
 
 ```bash
-cd hub && crystal run src/maintainer.cr -- grant you@example.com
+docker compose exec hub ./start.sh ./maintainer invite
 ```
 
-In a terminal where that Python environment is active (`. .venv/bin/activate`), `potluck` is there now.
-Under **Help train**, the first maintainer adds a computer that judges and gets its token. Then:
+Then start what a hub needs beside it, and allow it in the browser. It judges the work, connects the computers that answer
+chats, and answers chats itself:
 
 ```bash
-potluck example first-run
-potluck propose http://localhost:4000 first-run
-potluck judge http://localhost:4000
+docker compose run --rm maintain
 ```
 
-The other maintainer approves the run, adds a computer that trains, and starts it:
+The **Maintainer desk** shows what is still missing, with the command for each step.
+
+This hub is for trying things out and for development. It listens on this computer only, its chats are not checked for safety,
+and its secrets lie beside its data. A real hub runs the image of [`hub/Dockerfile`](hub/Dockerfile) behind HTTPS, gets its
+secrets from outside, and needs a safety model (`SAFETY_MODEL`, `SAFETY_URL`): production does not start without one.
+
+To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### A first run
+
+This makes a tiny run and proposes it:
 
 ```bash
-potluck join http://localhost:4000
+docker compose run --rm maintain example first-run --propose http://localhost:4000
 ```
 
-To chat with the result, release it on the maintainers' page, set `AI_URL` in `hub/.env` to this server, and start it:
+A run has to be proposed from the computer that judges, because its hidden test never leaves that computer until the end.
 
-```bash
-potluck serve http://localhost:4000
-```
+The other maintainer approves the run, and anybody can `potluck join http://localhost:4000`. At the end, both let the model into
+the chat.
 
-A real hub also needs a safety model (`SAFETY_MODEL`, `SAFETY_URL`). Without one, development answers unchecked, and
-production does not start.
+### How chats are answered
 
-### Let members' computers answer
-
-They answer through a closed mesh made with [mesh-llm](https://github.com/Mesh-LLM/mesh-llm). `potluck` downloads one fixed
-version of it, checks its hash and runs it locked in.
-
-1. Beside the hub, a maintainer adds a computer that "connects the hub" under **Help train**, sets
-   `MESH_URL=http://127.0.0.1:9338/v1` in `hub/.env`, and starts:
-
-   ```bash
-   potluck mesh http://localhost:4000
-   ```
-
-2. A member adds a computer that "answers chats", and starts:
-
-   ```bash
-   potluck answer http://localhost:4000
-   ```
-
-3. A maintainer approves it on the maintainers' page. Until then it gets nothing. **Remove** ends it at once.
-
-The hub picks an approved computer that is not busy, and tries a second one when the first fails. When nobody can answer,
-it asks its own server (`AI_URL`), if there is one. Computers serve the newest released model. Older ones, and questions
-that are too long for the model, are answered by the hub's own server only.
+Members' computers answer through a closed mesh made with [mesh-llm](https://github.com/Mesh-LLM/mesh-llm). `potluck` downloads
+one fixed version of it, checks its hash and runs it locked in. The hub picks an approved computer that is not busy, and tries
+a second one when the first fails. When nobody can answer, it asks its own server (`AI_URL`), if there is one. Computers serve
+the newest released model. Older ones, and questions that are too long for the model, are answered by the hub's own server only.
 
 ### With a real model
 
@@ -116,12 +108,13 @@ potluck example real-run --slug real-run --base ./SmolLM2-135M-Instruct --licenc
 
 | Command | What it does |
 |---|---|
-| `potluck join HUB` | Shares this computer. Ctrl+C stops everything |
+| `potluck join HUB` | Shares this computer. Ctrl+C stops everything. Every command remembers the hub, so name it once |
 | `potluck answer HUB` | Lets this computer answer chats, once a maintainer approved it |
 | `potluck verify PAGE` | Checks a public run: record, signatures, merges, hidden test, and the file that chats are answered with. `--audits 3` repeats the training of three pieces |
 | `potluck export PAGE FOLDER` | Writes the trained model as an ordinary model folder |
 | `potluck serve HUB` | Answers chats with the released models, for programs on this computer |
-| `potluck judge HUB`, `potluck propose HUB FOLDER`, `potluck mesh HUB` | For maintainers |
+| `potluck maintain HUB` | For maintainers: judges, connects the hub with the computers that answer, and answers chats, at once |
+| `potluck propose HUB FOLDER` | For maintainers: proposes a run |
 
 ## What is in here
 

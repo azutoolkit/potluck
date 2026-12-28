@@ -25,6 +25,7 @@ Please report a problem privately, with GitHub's "Report a vulnerability" on thi
 | It never gets the token or the signing key | |
 | It is off until started, waits while on battery, and ends with the worker, also after a crash | |
 | The token does one thing: train. It cannot read chats, change the account or judge. The hub keeps only its hash, and it can be removed at any time | |
+| A computer is connected in the browser: the command makes the token itself, sends the hub its hash, and a signed-in person allows it. Codes work once, for ten minutes | **Somebody could send you the link of their own computer.** If you allow it, it works in your name until you remove it. The page says so, and for a maintainer's work it wants the code typed in |
 
 ### If it answers chats
 
@@ -60,6 +61,10 @@ Each entry holds the hash of the one before. Changing one breaks all that follow
 
 - `CSRF_SECRET`, `SESSION_SECRET`, `CHAT_SECRET`, `SAFETY_MODEL` and `SAFETY_URL` are required in production. Losing
   `CHAT_SECRET` loses all chats.
+- `maintainer invite` prints a link, and **whoever opens it first becomes a maintainer**. Send it the way you would send a
+  password. It works once, for two days, and the hub keeps only its hash. No page makes one: a maintainer who could invite
+  would be able to approve their own runs with a second account.
+- The hub of `compose.yml` is for trying things out. Its secrets lie in the same place as its data, and chats are unchecked.
 - Serve it over HTTPS. The worker refuses `http://`, except on its own machine.
 - `potluck mesh` runs beside the hub and listens on its own machine only. Whoever can reach that address can use the
   members' computers without the safety check. Do not open it to a network.

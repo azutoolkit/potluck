@@ -11,9 +11,22 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from .record import sha256
 
 
+def _base() -> Path:
+    return Path(os.environ.get("POTLUCK_HOME", Path.home() / ".potluck"))
+
+
+def last_hub() -> str | None:
+    file = _base() / "hub"
+    return file.read_text().strip() if file.exists() else None
+
+
+def remember_hub(address: str) -> None:
+    (_base() / "hub").write_text(address + "\n")
+
+
 class Home:
     def __init__(self, hub: str, folder: Path | None = None):
-        base = folder or Path(os.environ.get("POTLUCK_HOME", Path.home() / ".potluck"))
+        base = folder or _base()
         self.base = base
         self.folder = base / "hubs" / sha256(hub.encode())[:16]
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)

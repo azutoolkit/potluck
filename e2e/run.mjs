@@ -84,16 +84,34 @@ async function join_(name) {
 }
 async function computer(who, kind) {
   await who.page.goto(`${HUB}/account/agents`);
+  await who.page.getByText("With a token instead").click();
   await who.page.getByLabel("Name, only for you").fill(`${who.name}'s computer`);
   if (kind) await who.page.getByLabel("What it does").selectOption(kind);
-  await who.page.getByRole("button", { name: "Add", exact: true }).click();
+  await who.page.getByRole("button", { name: "Make a token" }).click();
   return (await who.page.locator("#agent-token").textContent()).trim();
+}
+
+// As people do it: the command shows a code, and its owner allows it in the browser.
+async function allow(who, child, typed = false) {
+  await until("the code", () => /The code is [A-Z]{4}-[A-Z]{4}/.test(child.log));
+  const code = child.log.match(/The code is ([A-Z]{4}-[A-Z]{4})/)[1];
+  await who.page.goto(`${HUB}/connect/${code}`);
+  if (typed) await who.page.getByLabel("Type the code your terminal shows").fill(code.toLowerCase());
+  else await who.page.getByText(code).waitFor();
+  await shot(who.page, typed ? "connect-maintainer" : "connect");
+  await who.page.getByRole("button", { name: "Allow" }).click();
+  await who.page.getByText("is connected").waitFor();
 }
 
 try {
   const [ana, ben, cleo, dev, eve] = await Promise.all(["Ana", "Ben", "Cleo", "Dev", "Eve"].map(join_));
-  for (const who of [ana, ben]) execFileSync("bash", ["-c", GRANT, "grant", "grant", who.email], { stdio: "pipe" });
-  const [judge, ...trainers] = [await computer(ana, "judge"), await computer(ben, "train"), await computer(cleo), await computer(dev)];
+  execFileSync("bash", ["-c", GRANT, "grant", "grant", ana.email], { stdio: "pipe" });
+  const invited = execFileSync("bash", ["-c", GRANT, "grant", "invite", HUB], { stdio: "pipe" }).toString();
+  await ben.page.goto(invited.match(/https?:\S+\/invite\/\S+/)[0]);
+  await ben.page.getByRole("button", { name: /^Accept/ }).click();
+  await ben.page.getByText("You are a maintainer now").waitFor();
+  await shot(ben.page, "first-steps");
+  const [judge, ...trainers] = [await computer(ana, "judge"), await computer(ben, "train"), await computer(cleo), undefined];
   const cheater = await computer(eve);
   say("five people joined, two are maintainers");
 
@@ -124,6 +142,8 @@ try {
   await visitor.goto(`${HUB}/training/${slug}`);
   cli("ana", ["judge", HUB, "--rest", "0.5", "--audits", "0.3"], judge);
   const workers = trainers.map((token, at) => cli(["ben", "cleo", "dev"][at], ["join", HUB, "--threads", "1", "--rest", "0.5"], token));
+  await allow(dev, workers[2]);
+  say("Dev connected a computer without copying a token");
   await until("the first merge", async () => (await visitor.getByText("Round 2 of 3").count()) > 0);
   const refused = visitor.locator("tr", { hasText: `Eve ${stamp}` });
   assert.match(await refused.innerText(), /Refused|Rejected|Not accepted/i);
@@ -148,15 +168,20 @@ try {
       await who.page.goto(`${HUB}/maintainer`);
       const row = who.page.locator("li", { has: who.page.getByRole("link", { name: slug }) });
       const button = row.getByRole("button", { name: "Let it into the chat" });
-      if (await button.count()) await button.click();
-      return (await who.page.getByText("Your decision is recorded").count()) > 0;
+      if (!(await button.count())) return false;
+      await button.click();
+      // Said once: the page must not be opened again before it was read.
+      const said = who.page.getByText(/Your decision is recorded|Try again in a moment/);
+      await said.waitFor();
+      return /recorded/.test(await said.innerText());
     }, 60);
   }
   await until("the release", async () => (await (await fetch(`${HUB}/models.json`)).json()).models.includes(slug), 60);
   say("two maintainers released the model");
 
   // Members' computers answer, before the hub has any model server of its own.
-  const center = cli("center", ["mesh", HUB, "--port", process.env.MESH_PORT ?? "9338"], await computer(ana, "mesh"));
+  const center = cli("center", ["mesh", HUB, "--port", process.env.MESH_PORT ?? "9338"]);
+  await allow(ana, center, true);
   await until("the hub's own node", () => /The mesh is open/.test(center.log));
   const [bens, cleos, stranger] = [[ben, "ben-answers"], [cleo, "cleo-answers"], [eve, "eve-answers"]].map(([who, name]) => ({ who, name }));
   for (const one of [bens, cleos, stranger]) one.child = cli(one.name, ["answer", HUB], await computer(one.who, "answer"));

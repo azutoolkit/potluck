@@ -13,6 +13,13 @@ module Potluck
       HtmlPage.new(template, JSON.parse(base.merge(data).to_json))
     end
 
+    # The hub's own address. The name is the one the browser used, so it is right for the person reading the page.
+    private def hub_address : String
+      host = context.request.headers["Host"]? || "localhost"
+      local = host.starts_with?("localhost") || host.starts_with?("127.0.0.1") || host.starts_with?("[::1]")
+      "#{local ? "http" : "https"}://#{host}"
+    end
+
     # What the navigation shows on every page.
     private def shell(person : ::User?)
       {live: ::TrainingRun.where(status: "running").count > 0, on: person ? Computers.training(person).size : 0,

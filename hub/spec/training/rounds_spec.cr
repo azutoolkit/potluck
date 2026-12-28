@@ -119,6 +119,14 @@ describe Potluck::Rounds do
     refused(/not the test/) { Potluck::Rounds.finish(run.slug, World.file("an easier test"), World::SALT) }
   end
 
+  it "leaves a run to the judge who has its hidden test" do
+    run = World.running(shards: 1)
+    World.work(run, World.computer(World.user)[0], World::Key.new, "a")
+    Potluck::Rounds.next_round(skip: ["another", run.slug]).should be_nil
+    TrainingRun.find!(run.id!).round_state.should_not eq("judging")
+    Potluck::Rounds.next_round(skip: ["another"]).not_nil!.slug.should eq(run.slug)
+  end
+
   it "judges a round whose time is over with what came, and waits on when nothing came" do
     run = World.running(shards: 2)
     with_fake_clock do |clock|
