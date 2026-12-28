@@ -93,7 +93,43 @@ it with General unless another expert is clearly likelier. The examples come fro
 counting and the margin of 5 were chosen on 400 other questions of each part from there, and were committed before the choice saw
 a hidden question.
 
-Not measured yet. This one decides.
+**It did not pass. By the rule, experts do not help here.** Nothing of them is used by the hub.
+
+| Loss for each character | One add-on | The right expert | The hub's choice | Choice better than one by | Seeds differ by |
+|---|---|---|---|---|---|
+| Maths | 0.3371 | 0.3390 | 0.3424 (0.3413, 0.3438, 0.3422) | -0.0054, clearly worse | 0.0025 |
+| Databases | 0.1585 | 0.1598 | 0.1598 (0.1602, 0.1588, 0.1603) | -0.0013 | 0.0076 |
+| Science | 0.5957 | 0.5669 | 0.6153 (0.6175, 0.6162, 0.6122) | -0.0196 | 0.0207 |
+| General | 0.5917 | 0.5871 | 0.5899 (0.5892, 0.5901, 0.5903) | 0.0018 | 0.0025 |
+| **Average** | **0.4208** | **0.4132** | **0.4269** | **-0.0061** | **0.0034** |
+
+Right answers, with the hub's choice: maths 2.7 %, databases 7.7 %, science 47.3 %, on average 19.2 % against 19.0 % for the one
+add-on. The seeds differ by 1.0 %.
+
+The choice itself was good, on 200 questions of each part and all in English:
+
+| | Sent there | Of these belong there | Of its questions get there |
+|---|---|---|---|
+| Maths | 204 | 95.6 % | 97.5 % |
+| Databases | 201 | 99.5 % | 100 % |
+| Science | 167 | 98.2 % | 82.0 % |
+| General | 228 | 83.3 % | 95.0 % |
+
+So the reason is not a bad choice. Being right gains little, and being wrong costs much: the 36 science questions that went elsewhere
+had a loss of 0.775, against 0.535 with their own expert and 0.589 with the one add-on. The questions that were sent right have
+exactly the scores they had before. This was no measurement of the pass mark for the choice: that needs rephrased questions too,
+and there the choice will do worse.
+
+### Looked at afterwards
+
+This was thought of after the result, so it proves nothing. If General were the add-on that learned everything, a question that is
+missed would lose little. Put together from the scores above, that has an average loss of 0.4193 against 0.4208: better by 0.0015
+while the seeds differ by 0.0034. That does not pass either, and it took 840 steps of training and not 480.
+
+### What this does not say
+
+The model has 135 million parameters, each add-on had 120 steps, and the topics are few and small. A larger model, longer training
+or topics that get in each other's way may give another result. Not measured.
 
 ### The first run was thrown away
 
