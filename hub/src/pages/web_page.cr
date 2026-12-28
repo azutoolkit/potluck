@@ -15,7 +15,7 @@ module Potluck
 
     # What the navigation shows on every page.
     private def shell(person : ::User?)
-      {live: ::TrainingRun.where(status: "running").count > 0, on: person ? Computers.on(person).size : 0,
+      {live: ::TrainingRun.where(status: "running").count > 0, on: person ? Computers.training(person).size : 0,
        paused: person ? Rounds.paused?(person) : false}
     end
 

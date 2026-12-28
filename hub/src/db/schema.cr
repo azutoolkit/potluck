@@ -11,8 +11,24 @@ PotluckDB = Azu::CQL.schema :hub_db do
     timestamp :revoked_at, null: true
     text :kind, null: true
     text :public_key, null: true
+    text :mesh_owner, null: true
+    text :mesh_door, sql_type: :text, null: true
+    text :mesh_node, null: true
+    text :mesh_file, null: true
+    timestamp :mesh_seen_at, null: true
+    bigint :approved_by, null: true
+    timestamp :approved_at, null: true
     timestamps
     foreign_key [:user_id], references: :users, references_columns: [:id]
+  end
+
+  table :answer_days do
+    primary :id, Int64
+    bigint :agent_id
+    text :day
+    integer :answers
+    timestamps
+    index [:agent_id, :day], unique: true
   end
 
   table :chat_messages do
@@ -23,6 +39,7 @@ PotluckDB = Azu::CQL.schema :hub_db do
     text :model
     text :state
     integer :tokens
+    bigint :agent_id, null: true
     timestamps
     index [:chat_id]
   end
@@ -96,6 +113,7 @@ PotluckDB = Azu::CQL.schema :hub_db do
     text :status
     bigint :first_by, null: true
     bigint :second_by, null: true
+    text :file, null: true
     timestamps
   end
 
@@ -106,6 +124,7 @@ PotluckDB = Azu::CQL.schema :hub_db do
     text :reason, sql_type: :text
     text :answer, sql_type: :text
     text :state
+    bigint :agent_id, null: true
     timestamps
   end
 

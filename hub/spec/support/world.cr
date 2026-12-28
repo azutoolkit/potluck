@@ -9,7 +9,7 @@ end
 
 # People, computers and runs for specs, in the test database.
 module World
-  TABLES = %w(flags released_models chat_messages chats contributions shards record_entries training_runs agents users)
+  TABLES = %w(answer_days reports flags released_models chat_messages chats contributions shards record_entries training_runs agents users)
 
   class Key
     getter public : String

@@ -14,9 +14,10 @@ from .home import Home
 from .hub import Hub, HubError, Say
 from .job import Job
 from .judge import Submission, judge
+from .onefile import NotPossible, one_file
 from .record import sha256
 from .store import Blobs
-from .tensors import dump
+from .tensors import dump, read
 from .verify import commitment
 
 
@@ -62,7 +63,8 @@ class Validator:
         if due["state"] == "finishing":
             test = self.blobs.put(secret["test"].encode())
             self.hub.upload(test, self.blobs.path(test))
-            self.hub.call("POST", "/agent/judging/finish", {"run": run, "test": test, "salt": secret["salt"]})
+            file = self._file(run, Job.read(due["job"]), due["start"])
+            self.hub.call("POST", "/agent/judging/finish", {"run": run, "test": test, "salt": secret["salt"], "file": file})
             self.engines.pop(run, None)
             self.say(f"{run}: finished, the hidden test is public now")
             return True
@@ -87,6 +89,20 @@ class Validator:
         self.say(
             f"{run}: round {round_}, {good} of {len(works)} accepted, loss {result.before_e6 / 1e6:.3f} to {result.after_e6 / 1e6:.3f}"
         )
+
+    def _file(self, run: str, job: Job, adapter: str) -> str:
+        """The model as one file, for the computers that answer chats. Empty when this kind of model has none."""
+        engine = self._engine(run, job)
+        self.hub.fetch(adapter, self.blobs)
+        try:
+            sha = one_file(
+                self.blobs, job, unpack_base(job, self.blobs, Path(self.place.name)), read(self.blobs.get(adapter), engine.adapter()), run
+            )
+        except NotPossible as problem:
+            self.say(f"{run}: members' computers cannot answer with this model: {problem}")
+            return ""
+        self.hub.upload(sha, self.blobs.path(sha))
+        return sha
 
     def _engine(self, run: str, job: Job) -> Engine:
         if run not in self.engines:

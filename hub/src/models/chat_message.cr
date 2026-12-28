@@ -10,6 +10,8 @@ class ChatMessage
   property model : String
   property state : String
   property tokens : Int32
+  # The member's computer that wrote it, or nil.
+  property agent_id : Int64?
   property created_at : Time?
   property updated_at : Time?
 

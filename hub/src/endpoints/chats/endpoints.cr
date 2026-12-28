@@ -17,7 +17,7 @@ module Potluck
       lines = chat ? Conversations.lines(chat) : [] of Conversations::Line
       page "chat/show", chats: Conversations.list(person).map { |one| one.merge({day: one[:at][0, 10], now: one[:id] == chat.try(&.id)}) }, chat: chat.try { |one| {id: one.id, title: Conversations.title(one)} },
         lines: lines.map { |line| {id: line.id, mine: line.from_person?, text: line.text, html: line.from_person? ? "" : Markdown.render(line.text), state: line.state, model: line.model} },
-        models: ModelList.shown, model: chat.try(&.model) || "auto", used: used, most: most, sharing: Rounds.shared(person) > 0,
+        models: ModelList.shown, model: chat.try(&.model) || "auto", used: used, most: most, sharing: Rounds.sharing?(person),
         safety: Settings.safety?, instructions: Conversations.instructions(person),
         blank_line: {id: "", text: "", html: "", state: "pending", model: ""}, blank_chat: {id: "", title: "", at: "", day: "", now: true}
     end

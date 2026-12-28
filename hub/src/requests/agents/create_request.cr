@@ -6,6 +6,6 @@ module Potluck
     getter kind : String = "train"
 
     validate name, presence: true, size: 1..60
-    validate kind, in: %w(train judge)
+    validate kind, in: %w(train answer judge mesh)
   end
 end

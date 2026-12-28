@@ -155,6 +155,57 @@ try {
   await until("the release", async () => (await (await fetch(`${HUB}/models.json`)).json()).models.includes(slug), 60);
   say("two maintainers released the model");
 
+  // Members' computers answer, before the hub has any model server of its own.
+  const center = cli("center", ["mesh", HUB, "--port", process.env.MESH_PORT ?? "9338"], await computer(ana, "mesh"));
+  await until("the hub's own node", () => /The mesh is open/.test(center.log));
+  const [bens, cleos, stranger] = [[ben, "ben-answers"], [cleo, "cleo-answers"], [eve, "eve-answers"]].map(([who, name]) => ({ who, name }));
+  for (const one of [bens, cleos, stranger]) one.child = cli(one.name, ["answer", HUB], await computer(one.who, "answer"));
+  await until("three computers to wait", () => [bens, cleos, stranger].every((one) => /Waiting for a maintainer/.test(one.child.log)));
+  const desk = (who) => ana.page.locator("li", { hasText: `of ${who.name} ${stamp}` });
+  for (const one of [bens, cleos]) {
+    await ana.page.goto(`${HUB}/maintainer`);
+    await desk(one.who).getByRole("button", { name: /Approve computer/ }).click();
+    await ana.page.getByText("may answer chats now").waitFor();
+  }
+  await until("two computers to be ready", async () => {
+    await ana.page.goto(`${HUB}/maintainer`);
+    return (await ana.page.getByText("Ready to answer").count()) === 2;
+  }, 120);
+  await shot(ana.page, "maintainer-computers");
+  const talk = dev.page;
+  const ask = async (text) => {
+    await talk.goto(`${HUB}/chat`); // a new chat each time: the tiny model never learned longer conversations
+    const before = await talk.locator("[data-answer]").count();
+    await talk.getByLabel("Your message").fill(text);
+    await talk.getByRole("button", { name: "Send", exact: true }).click();
+    const body = talk.locator("[data-answer]").nth(before).locator("[data-body]");
+    await until("an answer", async () => (await body.count()) && (await body.innerText()).trim() && (await talk.locator("[data-stop]").isHidden()), 90);
+    return (await body.innerText()).trim();
+  };
+  assert.match(await ask("what did ana bring to the park?"), /and we share the/);
+  await shot(talk, "chat-mesh");
+  say("a member's computer answered, through the closed mesh");
+  await ana.page.goto(`${HUB}/maintainer`);
+  running.splice(running.indexOf(cleos.child), 1); // it is about to end, because its token is worth nothing any more
+  const [, during] = await Promise.all([desk(cleo).getByRole("button", { name: /Remove computer/ }).click(), ask("what did ben bring to the park?")]);
+  assert.match(during, /and we share the/);
+  await cleos.child.done;
+  assert.match(cleos.child.log, /does not know this token/);
+  assert.match(await ask("what did cleo bring to the park?"), /and we share the/);
+  await ben.page.goto(`${HUB}/account/agents`);
+  await ben.page.getByText(/^Ready to answer|[1-9]\d* chats answered/).first().waitFor();
+  await shot(ben.page, "help-train-answers");
+  const started = (name) => execFileSync("find", [join(home, name), "-name", "output.txt"]).toString().trim();
+  assert.ok(started(bens.name) && !started(stranger.name), "a computer that nobody approved started something");
+  say("one computer was removed while a question was under way, the chat went on, and a computer nobody approved got nothing");
+  for (const child of [bens.child, stranger.child, center]) child.kill("SIGINT");
+  await Promise.all([bens.child, stranger.child, center].map((child) => child.done));
+  assert.ok([bens.child, stranger.child, center].every((child) => child.exitCode === 0), bens.child.log + stranger.child.log + center.log);
+  const left_ = execFileSync("bash", ["-c", 'pgrep -fa "mesh-llm.*$1" | grep -v pgrep | grep -v "bash -c" || true', "look", home]).toString();
+  assert.equal(left_, "", "something is still running");
+  say("Ctrl+C left nothing running");
+
+  // Without them, the hub asks its own server.
   const server = cli("server", ["serve", HUB, "--port", process.env.MODEL_PORT ?? "4103"]);
   await until("the model server", () => /Answering at/.test(server.log));
   const page = dev.page;

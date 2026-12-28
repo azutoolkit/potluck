@@ -8,12 +8,14 @@ module Potluck
     def self.add(user : ::User, chat : ::Chat, answer_id : Int64, reason : String) : Nil
       answer = Conversations.lines(chat).find { |line| line.id == answer_id && !line.from_person? }
       raise Rounds::Refused.new("There is no such answer", HTTP::Status::NOT_FOUND) unless answer
-      ::Report.new(user.id!, answer.model, reason, Vault.seal(KEY, answer.text), "open").save!
+      report = ::Report.new(user.id!, answer.model, reason, Vault.seal(KEY, answer.text), "open")
+      report.agent_id = ::ChatMessage.find!(answer.id).agent_id
+      report.save!
     end
 
     def self.open
       ::Report.where(state: "open").order(id: :asc).limit(50).all.map do |report|
-        {id: report.id, model: report.model, reason: report.reason, answer: Vault.open(KEY, report.answer)}
+        {id: report.id, model: report.model, reason: report.reason, computer: report.agent_id || 0_i64, answer: Vault.open(KEY, report.answer)}
       end
     end
 

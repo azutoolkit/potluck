@@ -7,6 +7,8 @@ class ReleasedModel
   property training_run_id : Int64
   property name : String
   property status : String
+  # The model as one file, for the computers that answer chats. Empty when its kind has none.
+  property file : String?
   # The two maintainers who released it.
   property first_by : Int64?
   property second_by : Int64?

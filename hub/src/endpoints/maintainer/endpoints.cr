@@ -18,7 +18,7 @@ module Potluck
         runs: runs.map { |run| Views.run(run).merge({mine: run.proposer_id == me.id}) },
         models: waiting.map { |model| {id: model.id, name: model.name, status: model.status, first: !model.first_by.nil?, mine: model.first_by == me.id} },
         flags: ::Flag.where(answer: "").order(id: :asc).limit(100).all.map { |flag| {id: flag.id, contribution: flag.contribution_id, reason: flag.reason} },
-        reports: Reports.open, paused: paused
+        reports: Reports.open, computers: Answerers.desk, center: !Answerers.center.nil?, paused: paused
     end
 
     private def paused
@@ -98,6 +98,30 @@ module Potluck
 
     def call : Azu::Response::Empty
       act("Your answer is public now") { |me| Flags.answer(me, reason_request.id, reason_request.reason.strip) }
+    end
+  end
+
+  struct Maintainer::ApproveComputerEndpoint
+    include Azu::Endpoint(Web::IdRequest, Azu::Response::Empty)
+    include Maintainer::Action
+
+    post "/maintainer/computers/:id/approve"
+    humans_only!
+
+    def call : Azu::Response::Empty
+      act("The computer may answer chats now") { |me| Answerers.approve(me, id_request.id) }
+    end
+  end
+
+  struct Maintainer::RemoveComputerEndpoint
+    include Azu::Endpoint(Web::IdRequest, Azu::Response::Empty)
+    include Maintainer::Action
+
+    post "/maintainer/computers/:id/remove"
+    humans_only!
+
+    def call : Azu::Response::Empty
+      act("The computer was removed") { |_me| Answerers.remove(id_request.id) }
     end
   end
 

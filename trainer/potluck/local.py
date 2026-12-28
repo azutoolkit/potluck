@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from .engine import Engine, read_texts, unpack_base
 from .job import Job
 from .judge import Result, Submission, judge
+from .onefile import one_file
 from .record import append, public_key, sha256, sign
 from .store import Blobs
 from .tensors import dump, read
@@ -35,6 +36,7 @@ class LocalRun:
         self.chain, self.job, self.blobs = chain, job, blobs
         self.entries: list[dict] = []
         self.hidden_file = hidden
+        self.folder = folder
         self.salt = secrets.token_hex(16)
         self.engine = Engine(job, unpack_base(job, blobs, folder), read_texts(blobs.get(job.data)))
         self.adapter = blobs.put(dump(self.engine.adapter()))
@@ -92,4 +94,6 @@ class LocalRun:
         return result
 
     def finish(self) -> None:
-        self.write("run.finished", adapter=self.adapter, test=self.blobs.put(self.hidden_file), salt=self.salt)
+        base = unpack_base(self.job, self.blobs, self.folder)
+        file = one_file(self.blobs, self.job, base, read(self.blobs.get(self.adapter), self.engine.adapter()), self.chain)
+        self.write("run.finished", adapter=self.adapter, file=file, test=self.blobs.put(self.hidden_file), salt=self.salt)

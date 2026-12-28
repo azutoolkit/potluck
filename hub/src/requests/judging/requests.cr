@@ -58,9 +58,12 @@ module Potluck
     @[Azu::Doc("SHA-256 of the hidden test, uploaded before")]
     getter test : String
     getter salt : String
+    @[Azu::Doc("SHA-256 of the model as one file, uploaded before; empty when its kind has none")]
+    getter file : String = ""
 
     validate run, presence: true, size: 1..60
     validate test, presence: true, match: /\A[0-9a-f]{64}\z/
+    validate file, match: /\A([0-9a-f]{64})?\z/
     validate salt, presence: true, size: 16..128
   end
 end

@@ -19,7 +19,7 @@ module Potluck
         raise Azu::Response::Error.new("You have #{MOST} computers", HTTP::Status::CONFLICT, ["Revoke one you no longer use first"])
       end
 
-      raise Azu::Response::Forbidden.new if create_request.kind == "judge" && !user.maintainer?
+      raise Azu::Response::Forbidden.new if ::Agent::MAINTAINERS.includes?(create_request.kind) && !user.maintainer?
 
       token = Azu::Auth::AgentToken.generate(AgentAccess::PREFIX)
       ::Agent.new(user.id!, create_request.name.strip, Azu::Auth::AgentToken.digest(token), Azu::Auth::AgentToken.hint(token), kind: create_request.kind).save!

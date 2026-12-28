@@ -10,6 +10,7 @@ from pathlib import Path
 from .engine import Engine, read_texts, unpack_base
 from .job import Job
 from .judge import AUDIT_MATCH, e6, shares
+from .onefile import one_file
 from .record import RecordError, check_chain, sha256, signed_by, statement
 from .store import Blobs
 from .tensors import add_scaled, cosine, dump, norm, read, subtract
@@ -157,6 +158,12 @@ def verify(
                 near = abs(e6(loss) - round_["after_e6"]) <= LOSS_TOLERANCE * round_["after_e6"]
                 _need(near or not round_["kept"], f"round {round_['round']} has another quality than it says")
             say("quality: the hidden test was not exchanged, and gives the same results")
+            if file := run.finished.get("file"):
+                adapter = read(blobs.get(run.adapter), like)
+                with tempfile.TemporaryDirectory() as place:
+                    mine = one_file(Blobs(Path(place) / "files"), job, unpack_base(job, blobs, Path(folder)), adapter, chain)
+                _need(mine == file, "the file for chats is not the model that was trained")
+                say("file for chats: made again, the same")
         else:
             say("quality: the run is still going, its test is published at the end")
 

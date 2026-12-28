@@ -10,6 +10,7 @@ dependencies = [
   "peft>=0.18",
   "safetensors>=0.5",
   "cryptography>=44",
+  "gguf==0.18.0",
 ]
 
 [project.optional-dependencies]

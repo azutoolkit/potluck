@@ -6,7 +6,8 @@
   <section class="card-box p-5" id="chat"><h2 class="flex items-center gap-2 font-semibold"><span class="text-accent"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#lock"/></svg></span>When you chat</h2><ul class="mt-3 list-disc space-y-2 pl-5 text-sm">
     <li>Your chats are never public and never used for training.</li>
     <li>They are encrypted in our database. You can download or delete them.</li>
-    <li>The computer that answers gets your messages without your name or account. Whoever runs it could still read them, so leave out secrets.</li>
+    <li>The computer that answers gets your messages without your name or account. Whoever runs it could still read them, so leave out secrets. A maintainer approves each of these computers, and can remove it.</li>
+    <li>Nobody can prove which model a member's computer really used. What it writes is checked for safety like any answer, and you can report it.</li>
     <li>{% if checked %}A separate model on our own server checks each question and each part of an answer before it is shown. It sometimes misses something, or stops something harmless.{% else %}This server runs without the safety check. That is only allowed for development.{% endif %}</li>
     <li>An answer is shown as plain text with simple formatting. It cannot load pictures or run anything.</li>
     <li>When you report an answer, maintainers see that answer and your reason. They do not see your question.</li></ul></section>
@@ -15,7 +16,9 @@
     <li>Nothing runs until you start it, and stopping it ends everything.</li>
     <li>Your computer gets numbers and texts to train on, never a program.</li>
     <li>Every file is checked before it is used.</li>
-    <li>People see your public name and your work. They do not see your email, your address or what computer you have.</li>
+    <li>People see your public name and your work. They do not see your email or what computer you have.</li>
+    <li>A computer that answers chats is connected directly. The hub, the relays on the way and the other computers that answer can see its internet address. A computer that only trains shows it to nobody but the hub.</li>
+    <li>If your computer answers chats, you could read what people ask. You are never told who asked.</li>
     <li>The training record is permanent. If you delete your account, your name goes and the work stays.</li></ul></section>
   <section class="card-box p-5" id="limits"><h2 class="flex items-center gap-2 font-semibold"><span class="text-info"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#info"/></svg></span>What we cannot promise</h2><ul class="mt-3 list-disc space-y-2 pl-5 text-sm">
     <li>That a model is right. Check what matters.</li>

@@ -102,9 +102,10 @@ module Potluck
       end
     end
 
-    def self.end(chat : ::Chat, answer_id : Int64, text : String, state : String, tokens : Int64) : Nil
+    # *computer* is the member's computer that wrote the text.
+    def self.end(chat : ::Chat, answer_id : Int64, text : String, state : String, tokens : Int64, computer : Int64? = nil) : Nil
       ::ChatMessage.update_by({:id => answer_id, :chat_id => chat.id!} of Symbol => DB::Any,
-        {:body => text.empty? ? "" : Vault.seal(chat.id!, text), :state => state, :tokens => tokens.to_i} of Symbol => DB::Any)
+        {:body => text.empty? ? "" : Vault.seal(chat.id!, text), :state => state, :tokens => tokens.to_i, :agent_id => computer} of Symbol => DB::Any)
     end
 
     # What a model is sent: the last messages that fit, beginning and ending with the person's.
@@ -158,7 +159,7 @@ module Potluck
 
     def of(user : ::User) : {Int32, Int32}
       used = REDIS.run(&.get(key(user))).try(&.to_s.to_i?) || 0
-      {used, Settings.daily(Rounds.shared(user) > 0)}
+      {used, Settings.daily(Rounds.sharing?(user))}
     end
 
     def take(user : ::User) : Bool

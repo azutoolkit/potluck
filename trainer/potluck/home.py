@@ -14,6 +14,7 @@ from .record import sha256
 class Home:
     def __init__(self, hub: str, folder: Path | None = None):
         base = folder or Path(os.environ.get("POTLUCK_HOME", Path.home() / ".potluck"))
+        self.base = base
         self.folder = base / "hubs" / sha256(hub.encode())[:16]
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.blobs_folder = base / "files"

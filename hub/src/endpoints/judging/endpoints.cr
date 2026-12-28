@@ -74,7 +74,7 @@ module Potluck
 
     def call : JsonAnswer
       content_type "application/json"
-      model = Rounds.finish(finish_request.run, finish_request.test, finish_request.salt)
+      model = Rounds.finish(finish_request.run, finish_request.test, finish_request.salt, finish_request.file)
       ModelReleaseRun.start(model.id!, principal!)
       JsonAnswer.new({ok: true})
     end

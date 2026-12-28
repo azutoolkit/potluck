@@ -7,6 +7,7 @@ import getpass
 import json
 import os
 import random
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -29,11 +30,11 @@ def _hub(arguments):
 
     hub = Hub(arguments.hub)
     home = Home(hub.address)
-    kind = "judge" if arguments.command in ("judge", "propose") else "join"
+    kind = {"propose": "judge"}.get(arguments.command, arguments.command)
     kept = home.read(f"token-{kind}")
     token = os.environ.get("POTLUCK_TOKEN") or (kept.decode() if kept and not arguments.new_token else None)
     if not token:
-        token = getpass.getpass("Token (from My computers on the hub): ").strip()
+        token = getpass.getpass("Token (from Help train on the hub): ").strip()
         home.write(f"token-{kind}", token.encode())
     hub.token = token
     return hub, home, Blobs(home.blobs_folder)
@@ -53,6 +54,21 @@ def join(arguments) -> None:
             say("Nothing to do now")
     else:
         worker.forever(arguments.run, arguments.rest)
+
+
+def answer(arguments) -> None:
+    from .mesh import Answerer
+
+    hub, home, blobs = _hub(arguments)
+    say(f"This computer answers chats of {hub.address} once a maintainer approved it. Press Ctrl+C to stop at any time")
+    Answerer(hub, home, blobs, say, arguments.memory, not arguments.without_sandbox).forever()
+
+
+def mesh(arguments) -> None:
+    from .mesh import Center
+
+    hub, home, _ = _hub(arguments)
+    Center(hub, home, say, arguments.port, not arguments.without_sandbox).forever()
 
 
 def judge(arguments) -> None:
@@ -113,18 +129,24 @@ def example(arguments) -> None:
 
     folder = Path(arguments.folder)
     folder.mkdir(parents=True)
-    tiny.make_base(folder / "base")
+    base = Path(arguments.base) if arguments.base else None
+    if base:
+        shutil.copytree(base, folder / "base", ignore=lambda _, names: [name for name in names if name.startswith(".")])
+    else:
+        tiny.make_base(folder / "base")
     rng = random.Random(7)  # noqa: S311
     data = tiny.distinct(tiny.potluck_story, 240, rng)
     test = tiny.distinct(tiny.potluck_story, 48, rng, set(data))
+    if base:
+        data, test = (tiny.in_the_form_of(folder / "base", texts) for texts in (data, test))
     (folder / "data.jsonl").write_bytes(tiny.jsonl(data))
     (folder / "test.jsonl").write_bytes(tiny.jsonl(test))
     run = {
         "slug": arguments.slug,
         "title": "Learn what people bring",
-        "goal": "Teach a tiny model to say what everyone brought to the potluck. A first run to try everything out.",
-        "model_name": "Potluck Tiny",
-        "model_licence": "MIT",
+        "goal": "Teach a small model to say what everyone brought to the potluck. A first run to try everything out.",
+        "model_name": base.resolve().name if base else "Potluck Tiny",
+        "model_licence": arguments.licence if base else "MIT",
         "data_name": "240 made-up questions and answers",
         "data_licence": "CC0-1.0",
         "round_minutes": 60,
@@ -133,10 +155,10 @@ def example(arguments) -> None:
             "shards": 4,
             "rounds": arguments.rounds,
             "rank": 8,
-            "steps": 40,
-            "batch": 8,
+            "steps": 12 if base else 40,
+            "batch": 4 if base else 8,
             "length": 96,
-            "lr_e6": 5000,
+            "lr_e6": 1000 if base else 5000,
         },
     }
     (folder / "run.json").write_text(json.dumps(run, indent=2) + "\n")
@@ -164,6 +186,14 @@ def main(arguments: list[str] | None = None) -> int:
     one.add_argument("--rest", type=float, default=15, help=argparse.SUPPRESS)
     one.add_argument("--without-sandbox", action="store_true", help="train without the sandbox, where there is none (not advised)")
 
+    one = command("answer", answer, "let this computer answer chats", hub=True)
+    one.add_argument("--memory", type=float, default=0, help="graphics memory to use, in GB")
+    one.add_argument("--without-sandbox", action="store_true", help="answer without the sandbox, where there is none (not advised)")
+
+    one = command("mesh", mesh, "maintainers: connect the hub with the computers that answer, beside the hub", hub=True)
+    one.add_argument("--port", type=int, default=9338, help="where the hub finds it on this computer")
+    one.add_argument("--without-sandbox", action="store_true", help=argparse.SUPPRESS)
+
     one = command("verify", verify, "check a public run on this computer")
     one.add_argument("address", help="the address of the run's page")
     one.add_argument("--audits", type=int, default=0, help="repeat the training of this many contributions")
@@ -188,6 +218,8 @@ def main(arguments: list[str] | None = None) -> int:
     one.add_argument("folder")
     one.add_argument("--slug", default="first-potluck")
     one.add_argument("--rounds", type=int, default=3)
+    one.add_argument("--base", help="a folder with a real model of the Llama kind, instead of a tiny one made here")
+    one.add_argument("--licence", default="see the model's page", help="the licence of that model")
 
     chosen = parser.parse_args(arguments)
     try:

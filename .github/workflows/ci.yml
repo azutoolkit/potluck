@@ -27,7 +27,26 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e '.[dev]'
       - run: ruff check . && ruff format --check .
+      # With POTLUCK_TEST_PROGRAM it downloads mesh-llm, checks its hash and lets it answer, locked in.
       - run: pytest -q
+        env:
+          POTLUCK_TEST_PROGRAM: "1"
+
+  mac:
+    runs-on: macos-15 # Apple Silicon
+    defaults:
+      run:
+        working-directory: trainer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install torch && pip install -e '.[dev]'
+      - run: python -c "from potluck import sandbox; assert sandbox.available() is None, sandbox.available()"
+      - run: pytest -q
+        env:
+          POTLUCK_TEST_PROGRAM: "1"
 
   hub:
     runs-on: ubuntu-latest

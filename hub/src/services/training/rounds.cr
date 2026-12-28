@@ -198,15 +198,17 @@ module Potluck
     end
 
     # The hidden test is published, and the model waits for two maintainers.
-    def self.finish(slug : String, test : String, salt : String) : ::ReleasedModel
+    def self.finish(slug : String, test : String, salt : String, file : String = "") : ::ReleasedModel
       raise Refused.new("Upload the test first") unless Blobs.has?(test)
+      raise Refused.new("Upload the model's file first") unless file.empty? || Blobs.has?(file)
       change(find(slug).id!) do |run|
         raise Refused.new("This run is not at its end") unless run.running? && run.round_state == "finishing"
         raise Refused.new("This is not the test the run began with") unless Canonical.sha256("#{salt}:#{test}") == run.test_commitment
-        PublicRecord.append(run.slug, "run.finished", {adapter: run.adapter, test: test, salt: salt})
+        PublicRecord.append(run.slug, "run.finished", {adapter: run.adapter, file: file, test: test, salt: salt})
         run.status = "finished"
         run.round_state = "done"
         model = ::ReleasedModel.new(run.id!, run.slug, "waiting")
+        model.file = file
         model.save!
         model
       end
@@ -233,6 +235,11 @@ module Potluck
     def self.shared(user : ::User) : Int64
       since = Azu::Clock.now.to_utc - 30.days
       ::Contribution.where(user_id: user.id!, status: "accepted").where { created_at > since }.all.sum(0_i64, &.examples)
+    end
+
+    # Whether this person's computers helped in the last 30 days: with training, or by answering chats.
+    def self.sharing?(user : ::User) : Bool
+      shared(user) > 0 || Answerers.answers(user, lately: true) > 0
     end
 
     # --- helpers ---

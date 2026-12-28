@@ -1,16 +1,6 @@
 require "../support/world"
-require "azu/testing"
+require "../support/whole_app"
 require "azu/ai/testing"
-
-# The app's own chain, built once: a handler belongs to one chain. Each client in front of it is a browser of its own.
-class WholeApp
-  include HTTP::Handler
-  CHAIN = Azu::App.default.dispatcher(Potluck.handlers)
-
-  def call(context : HTTP::Server::Context)
-    CHAIN.call(context)
-  end
-end
 
 private def client : Azu::Testing::Client
   Azu::Testing::Client.new(handlers: [WholeApp.new] of HTTP::Handler)

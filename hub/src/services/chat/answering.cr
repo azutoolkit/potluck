@@ -1,4 +1,5 @@
 require "./conversations"
+require "./answerers"
 
 module Potluck
   # Writes one answer: waits for a turn, checks the question, asks the model, checks what it writes, and stores it.
@@ -32,13 +33,14 @@ module Potluck
       @handle = Azu::AI::Handle.new
       @kept = ""
       @held = ""
+      @computer = nil.as(Int64?)
     end
 
     def run : Nil
       return unless Conversations.begin?(@chat, @answer.id!)
       @@lock.synchronize { @@writing[@answer.id!] = @handle }
       waiting = ->(ahead : Int32) { @tell.call("waiting", ahead.to_s) && !@handle.stopped? }
-      ran = ChatQueue.shared.turn(Rounds.shared(@user) > 0, waiting: waiting) { write }
+      ran = ChatQueue.shared.turn(Rounds.sharing?(@user), waiting: waiting) { write }
       finish("stopped") unless ran
     rescue ex : Azu::AI::Stopped
       finish("stopped")
@@ -64,13 +66,37 @@ module Potluck
       end
     end
 
+    TRIES = 2 # members' computers that are asked before the hub's own server is
+
+    # Asks a member's computer. When it fails before anything was shown, another one is asked, and in the end the hub's server.
+    private def ask(prompt : Array(Azu::AI::Message)) : Nil
+      tried = [] of Int64
+      while tried.size < TRIES && (computer = Answerers.pick(@answer.model, tried))
+        tried << computer.id
+        @computer = computer.id
+        begin
+          return Answerers.busy(computer) { receive(prompt, computer.address) }
+        rescue ex : Azu::AI::Unavailable | Azu::AI::Unusable | Azu::AI::Rejected
+          raise ex if ex.is_a?(Unchecked) || !@kept.empty?
+          Log.for("potluck.chat").warn { "Computer #{computer.id} did not answer (#{ex.class.name})" }
+          @held = ""
+        end
+      end
+      @computer = nil
+      receive(prompt, @answer.model)
+    end
+
+    private def receive(prompt : Array(Azu::AI::Message), model : String) : Nil
+      Azu::AI.stream(prompt, system: system, model: model, max_tokens: 2048, handle: @handle) do |piece|
+        @held += piece
+        release if @held.size >= (@kept.empty? ? FIRST : NEXT) || !Settings.safety?
+      end
+    end
+
     private def stream(prompt : Array(Azu::AI::Message)) : Nil
       state = "done"
       begin
-        Azu::AI.stream(prompt, system: system, model: @answer.model, max_tokens: 2048, handle: @handle) do |piece|
-          @held += piece
-          release if @held.size >= (@kept.empty? ? FIRST : NEXT) || !Settings.safety?
-        end
+        ask(prompt)
       rescue Azu::AI::CutOff
         state = "cut" # the longest answer: what came is good
       rescue Azu::AI::Stopped
@@ -78,12 +104,17 @@ module Potluck
         @held = ""
       end
       release
+      @computer.try { |id| Answerers.answered(id, @user) } if state != "stopped"
       finish(state)
     rescue refused : Refused
       instead(refused.message == "help" ? "help" : "blocked", refused.message == "help" ? HELP : BLOCKED)
     end
 
     private class Refused < Exception
+    end
+
+    # The safety check did not answer. Asking another computer would not help.
+    private class Unchecked < Azu::AI::Unavailable
     end
 
     # Checks what is held back, together with the end of what was shown, and shows it.
@@ -103,7 +134,7 @@ module Potluck
         raise Refused.new("blocked")
       in .unknown?
         @handle.stop
-        raise Azu::AI::Unavailable.new("the safety check did not answer")
+        raise Unchecked.new("the safety check did not answer")
       end
     end
 
@@ -112,12 +143,12 @@ module Potluck
     end
 
     private def instead(kind : String, text : String) : Nil
-      Conversations.end(@chat, @answer.id!, text, kind, 0_i64)
+      Conversations.end(@chat, @answer.id!, text, kind, 0_i64, @computer)
       @tell.call(kind, text)
     end
 
     private def finish(state : String) : Nil
-      Conversations.end(@chat, @answer.id!, @kept, state, @handle.tokens_out)
+      Conversations.end(@chat, @answer.id!, @kept, state, @handle.tokens_out, @computer)
       @tell.call(state, Markdown.render(@kept))
     end
 

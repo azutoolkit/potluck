@@ -16,10 +16,16 @@ module Potluck
       of(person).select { |agent| agent.last_used_at.try { |time| time > since } }
     end
 
+    # Those of them that train or judge.
+    def self.training(person : ::User) : Array(::Agent)
+      on(person).reject { |agent| {"answer", "mesh"}.includes?(agent.kind) }
+    end
+
     def self.rows(person : ::User)
       working = on(person).map(&.id!)
       of(person).map do |agent|
-        {id: agent.id, name: agent.name, kind: agent.kind || "train", created: day(agent.created_at), used: moment(agent.last_used_at), on: working.includes?(agent.id!)}
+        {id: agent.id, name: agent.name, kind: agent.kind || "train", created: day(agent.created_at), used: moment(agent.last_used_at), on: working.includes?(agent.id!),
+         approved: Answerers.approved?(agent), answering: Answerers.there?(agent), answers: agent.kind == "answer" ? Answerers.answers([agent.id!]) : 0_i64}
       end
     end
 

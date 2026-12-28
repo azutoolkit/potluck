@@ -10,7 +10,7 @@ def test_together_is_as_good_as_alone(world, honest):
     for number in range(1, 9):
         one = alone.round(number, honest)
         four = together.round(number, honest)
-    assert one.after_e6 < 250_000  # it began above 6
+    assert one.after_e6 < 700_000  # it began near 2, and what cannot be guessed (who, where, what) costs about 0.6
     assert four.after_e6 <= one.after_e6 * 1.05
 
     together.finish()
@@ -21,7 +21,7 @@ def test_together_is_as_good_as_alone(world, honest):
 
 
 def test_honest_work_is_accepted(world, honest):
-    run = world.run()
+    run = world.run(steps=4)  # small steps, so that there is something to learn in every round
     results = [run.round(number, honest) for number in range(1, 9)]
     reasons = [verdict.reason for result in results for verdict in result.verdicts]
     assert reasons.count("accepted") >= len(reasons) - 1

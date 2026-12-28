@@ -10,10 +10,18 @@ class Agent
   property token_digest : String
   # The last four characters, to tell tokens apart on the page.
   property token_hint : String
-  # What this computer may do: "train", or "judge" for a maintainer's validator.
+  # What this computer may do: "train", "answer" for chats, and for maintainers "judge" and "mesh", the hub's own node.
   property kind : String?
   # The key it signs its work with, set by its first piece of work and never changed.
   property public_key : String?
+  # Its key, address and state in the mesh: see `Potluck::Answerers`.
+  property mesh_owner : String?
+  property mesh_door : String?
+  property mesh_node : String?
+  property mesh_file : String?
+  property mesh_seen_at : Time?
+  property approved_by : Int64?
+  property approved_at : Time?
   property last_used_at : Time?
   property revoked_at : Time?
   property created_at : Time?
@@ -38,14 +46,20 @@ class Agent
     principal
   end
 
-  # Who calls when this computer does: an agent acting for its person, with the scope of its kind. A judge's scope
-  # ends when its person stops being a maintainer.
+  KINDS       = %w(train answer judge mesh)
+  MAINTAINERS = %w(judge mesh)
+
+  # Who calls when this computer does: an agent acting for its person, with the scope of its kind and no other. What only
+  # maintainers' computers do ends when the person stops being one.
   def principal : Azu::Auth::Agent?
     person = User.find?(user_id) || return
     return if person.gone?
-    scope = kind == "judge" ? "judge" : "train"
-    return if scope == "judge" && !person.maintainer?
-    Azu::Auth::Agent.new("agent-#{id}", name, permissions: [scope, "files"], delegator: person.principal)
+    scope = kind || "train"
+    return unless KINDS.includes?(scope)
+    return if MAINTAINERS.includes?(scope) && !person.maintainer?
+    # Only training and judging hand in files.
+    permissions = {"train", "judge"}.includes?(scope) ? [scope, "files"] : [scope]
+    Azu::Auth::Agent.new("agent-#{id}", name, permissions: permissions, delegator: person.principal)
   end
 
   # The computer behind a principal, or nil.
