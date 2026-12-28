@@ -62,7 +62,33 @@ python trainer/experiments/experts.py FOLDER report
 
 ## Results
 
-The second run is not finished yet.
+### The right expert against one add-on: passed, narrowly
+
+Run on 28 December 2026. The mean of the three seeds, and each seed in brackets.
+
+| Loss for each character, lower is better | Untrained | One add-on | The right expert | Better by | Seeds differ by |
+|---|---|---|---|---|---|
+| Maths | 0.489 | 0.3371 (0.3375, 0.3366, 0.3372) | 0.3390 (0.3380, 0.3400, 0.3389) | -0.0019 | 0.0021 |
+| Databases | 0.304 | 0.1585 (0.1541, 0.1597, 0.1617) | 0.1598 (0.1602, 0.1588, 0.1603) | -0.0013 | 0.0076 |
+| Science | 0.988 | 0.5957 (0.6091, 0.5897, 0.5884) | 0.5669 (0.5682, 0.5686, 0.5638) | 0.0289 | 0.0207 |
+| General | 0.624 | 0.5917 (0.5910, 0.5933, 0.5907) | 0.5871 (0.5867, 0.5872, 0.5875) | 0.0045 | 0.0025 |
+| **Average** | 0.601 | **0.4208** | **0.4132** | **0.0075** | **0.0034** |
+
+| Right answers | Untrained | One add-on | The right expert | Better by | Seeds differ by |
+|---|---|---|---|---|---|
+| Maths | 3.5 % | 3.5 % (3.5, 2.5, 4.5) | 2.7 % (1.5, 3.0, 3.5) | -0.8 % | 2.0 % |
+| Databases | 0 % | 9.0 % (8.5, 11.0, 7.5) | 7.7 % (8.0, 8.5, 6.5) | -1.3 % | 3.5 % |
+| Science | 38.5 % | 44.5 % (44.5, 42.5, 46.5) | 48.7 % (48.5, 49.0, 48.5) | 4.2 % | 4.0 % |
+| **Average** | 14.0 % | **19.0 %** | **19.7 %** | **0.7 %** | **0.8 %** |
+
+By the rule experts pass: the average loss is lower by more than the seeds differ, no part is clearly worse, and the share of right
+answers is not lower. But the gain is small, 1.8 % of the loss. Nearly all of it comes from science, some from General. On maths
+and databases the experts were a little worse, within what the seeds differ. Training of either kind helped far more than the
+choice between them.
+
+### The hub's own choice against one add-on
+
+Not measured yet. This one decides.
 
 ### The first run was thrown away
 
