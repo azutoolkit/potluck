@@ -56,3 +56,8 @@
   .prose-chat .code pre { overflow-x: auto; padding: 1rem; padding-top: 2.2rem; }
   .prose-chat .code button { position: absolute; top: 0.4rem; right: 0.4rem; }
 }
+
+/* The theme's grain is an image inside the style sheet, which the content policy refuses. */
+:root:root {
+  --fx-noise: none;
+}

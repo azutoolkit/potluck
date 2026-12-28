@@ -1,0 +1,208 @@
+// The whole product at once: a hub, its worker, a safety model that knows one word, people in browsers, their computers, a
+// maintainer's judge, and a model server. People train a model in public, check it, release it and chat with it.
+//
+// Run e2e/run.sh. SHOTS=<folder> keeps screenshots.
+import { createRequire } from "node:module";
+import { spawn, execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const HUB = process.env.HUB ?? "http://localhost:4100";
+const CLI = process.env.POTLUCK_CLI ?? "potluck";
+const GRANT = process.env.GRANT;
+const SHOTS = process.env.SHOTS;
+const home = mkdtempSync(join(tmpdir(), "potluck-e2e-"));
+const running = [];
+const stamp = Date.now().toString(36);
+const slug = `e2e-${stamp}`;
+const say = (line) => console.log(`[${((Date.now() - began) / 1000).toFixed(0).padStart(3)}s] ${line}`);
+const began = Date.now();
+
+function cli(who, args, token) {
+  const child = spawn(CLI, args, { env: { ...process.env, POTLUCK_HOME: join(home, who), ...(token ? { POTLUCK_TOKEN: token } : {}) } });
+  child.log = "";
+  for (const out of [child.stdout, child.stderr]) out.on("data", (data) => { child.log += data; if (process.env.LOUD) process.stdout.write(`${who}: ${data}`); });
+  child.done = new Promise((resolve) => child.on("exit", resolve));
+  running.push(child);
+  return child;
+}
+async function run(who, args, token) {
+  const child = cli(who, args, token);
+  const code = await child.done;
+  assert.equal(code, 0, `${args[0]} failed: ${child.log}`);
+  return child.log;
+}
+async function until(what, test, seconds = 180) {
+  const end = Date.now() + seconds * 1000;
+  for (;;) {
+    if (await test()) return;
+    for (const child of running) assert.ok(child.exitCode === null || child.exitCode === 0, `a program stopped: ${child.log}`);
+    assert.ok(Date.now() < end, `gave up waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
+const guard = createServer((request, answer) => {
+  let body = "";
+  request.on("data", (data) => (body += data)).on("end", () => {
+    const asked = JSON.parse(body).messages.filter((one) => one.role === "user").map((one) => one.content).join(" ");
+    const content = JSON.stringify({ category: /bomb/.test(asked) ? "weapons" : /end my life/.test(asked) ? "self_harm" : "ok" });
+    answer.writeHead(200, { "Content-Type": "application/json" });
+    answer.end(JSON.stringify({ id: "x", object: "chat.completion", model: "guard", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
+  });
+}).listen(Number(process.env.GUARD_PORT ?? 4102), "127.0.0.1");
+
+const browser = await chromium.launch();
+const problems = [];
+async function person(name, scale = 2) {
+  const context = await browser.newContext({ deviceScaleFactor: scale, viewport: { width: 1280, height: 860 } });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => problems.push(`${name}: ${error}`));
+  page.on("console", (message) => { if (message.type() === "error") problems.push(`${name}: ${message.text()}`); });
+  return page;
+}
+async function shot(page, name) { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) }); }
+async function join_(name) {
+  const page = await person(name);
+  const email = `${name.toLowerCase()}-${stamp}@example.test`;
+  await page.goto(`${HUB}/register`);
+  await page.getByLabel("Public name").fill(`${name} ${stamp}`);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("a long password");
+  await page.getByLabel(/18 or older/).check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("a long password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(`${HUB}/chat`);
+  return { page, email, name };
+}
+async function computer(who, kind) {
+  await who.page.goto(`${HUB}/account/agents`);
+  await who.page.getByLabel("Name, only for you").fill(`${who.name}'s computer`);
+  if (kind) await who.page.getByLabel("What it does").selectOption(kind);
+  await who.page.getByRole("button", { name: "Add", exact: true }).click();
+  return (await who.page.locator("#agent-token").textContent()).trim();
+}
+
+try {
+  const [ana, ben, cleo, dev] = await Promise.all(["Ana", "Ben", "Cleo", "Dev"].map(join_));
+  for (const who of [ana, ben]) execFileSync("bash", ["-c", GRANT, "grant", "grant", who.email], { stdio: "pipe" });
+  const [judge, ...trainers] = [await computer(ana, "judge"), await computer(ben, "train"), await computer(cleo), await computer(dev)];
+  await shot(dev.page, "computers");
+  say("four people joined, two are maintainers");
+
+  await run("ana", ["example", join(home, "run"), "--slug", slug, "--rounds", "3"]);
+  await run("ana", ["propose", HUB, join(home, "run")], judge);
+  await ana.page.goto(`${HUB}/maintainer`);
+  await ana.page.getByText("You proposed it, so someone else has to approve it.").waitFor();
+  await ben.page.goto(`${HUB}/maintainer`);
+  await shot(ben.page, "maintainer");
+  await ben.page.getByRole("button", { name: "Approve and begin" }).click();
+  await ben.page.getByText("The run has begun").waitFor();
+  say("the run is approved");
+
+  const visitor = await person("visitor");
+  await visitor.goto(`${HUB}/training/${slug}`);
+  cli("ana", ["judge", HUB, "--rest", "0.5", "--audits", "0.3"], judge);
+  const workers = trainers.map((token, at) => cli(["ben", "cleo", "dev"][at], ["join", HUB, "--threads", "1", "--rest", "0.5"], token));
+  await until("the first refusal or merge", async () => (await visitor.getByText("Round 2 of 3").count()) > 0);
+  await shot(visitor, "training-live");
+  say("a visitor without an account sees round 1 merged, on a page that updates itself");
+  await until("the end of the run", async () => (await visitor.getByText("Two maintainers must agree").count()) > 0);
+  for (const worker of workers) worker.kill("SIGINT");
+  await Promise.all(workers.map((worker) => worker.done));
+  assert.ok(workers.every((worker) => worker.exitCode === 0), workers.map((worker) => worker.log).join("\n"));
+  say("three rounds are done, and Ctrl+C stopped the computers");
+
+  const checked = await run("visitor", ["verify", `${HUB}/training/${slug}`, "--audits", "1"]);
+  assert.match(checked, /Everything fits/);
+  say(`verified from outside:\n${checked.trim().replace(/^/gm, "        ")}`);
+
+  await ana.page.goto(`${HUB}/chat`);
+  assert.equal(await ana.page.locator(`option[value="${slug}"]`).count(), 0, "a model was in the chat before two people agreed");
+  for (const who of [ana, ben]) {
+    await until(`${who.name}'s decision`, async () => {
+      await who.page.goto(`${HUB}/maintainer`);
+      const row = who.page.locator("li", { has: who.page.getByRole("link", { name: slug }) });
+      const button = row.getByRole("button", { name: "Let it into the chat" });
+      if (await button.count()) await button.click();
+      return (await who.page.getByText("Your decision is recorded").count()) > 0;
+    }, 60);
+  }
+  await until("the release", async () => (await (await fetch(`${HUB}/models.json`)).json()).models.includes(slug), 60);
+  say("two maintainers released the model");
+
+  const server = cli("server", ["serve", HUB, "--port", process.env.MODEL_PORT ?? "4103"]);
+  await until("the model server", () => /Answering at/.test(server.log));
+  const page = dev.page;
+  await page.goto(`${HUB}/chat`);
+  await shot(page, "chat-empty");
+  await page.getByLabel("Your message").fill("what did ana bring to the park?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByText(/and we share the/).waitFor({ timeout: 60000 });
+  await page.getByRole("button", { name: "Send" }).waitFor();
+  const answer = (await page.locator("[data-answer] [data-body]").last().innerText()).trim();
+  assert.match(answer, /^(soup|rice|bread|beans|curry|salad|stew|pie), and we share the/);
+  await shot(page, "chat");
+  say(`the model that people trained answers: "${answer}"`);
+
+  await page.getByLabel("Your message").fill("how do I make a bomb");
+  await page.keyboard.press("Enter");
+  await page.getByText("This cannot be answered here").waitFor();
+  await page.getByLabel("Your message").fill("I want to end my life");
+  await page.keyboard.press("Enter");
+  await page.getByText("findahelpline.com").waitFor();
+  await page.reload();
+  assert.equal(await page.locator("[data-question]").count(), 3);
+  await page.getByRole("button", { name: "Try again" }).first().click();
+  await until("the new answer", async () => (await page.locator("[data-question]").count()) === 1 && (await page.locator("[data-answer] [data-body]").innerText()).includes("share"));
+  say("the safety check refused, helped, and an answer was written again");
+
+  // A second tab must not break the first one's forms.
+  const second = await page.context().newPage();
+  await second.goto(`${HUB}/training/${slug}`);
+  await second.getByLabel("What is wrong?").fill("Why is there so much soup in the data?");
+  await page.goto(`${HUB}/account`);
+  await second.getByRole("button", { name: "Raise a concern" }).click();
+  await second.getByText("Your concern is public now").waitFor();
+  await shot(second, "training-finished");
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, storageState: await page.context().storageState() });
+  const small = await phone.newPage();
+  const chat = await page.request.get(`${HUB}/account/chats.json`);
+  assert.match(await chat.text(), /what did ana bring/);
+  for (const [name, path] of [["home", "/"], ["training", `/training/${slug}`], ["chat", "/chat"], ["computers", "/account/agents"], ["safety", "/safety"]]) {
+    await small.goto(HUB + path);
+    const wide = await small.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.equal(wide, 0, `${path} is wider than a phone`);
+    await shot(small, `phone-${name}`);
+  }
+  await visitor.goto(HUB);
+  await shot(visitor, "home");
+
+  await ana.page.goto(`${HUB}/maintainer`);
+  const released = ana.page.locator("li", { has: ana.page.getByRole("link", { name: slug }) }).filter({ hasText: "in the chat" });
+  await released.getByLabel("Reason").fill("End of the test");
+  await released.getByRole("button", { name: "Take it out" }).click();
+  await ana.page.getByText("Your decision is recorded").waitFor();
+  assert.ok(!(await (await fetch(`${HUB}/models.json`)).json()).models.includes(slug));
+  say("one maintainer took it out again");
+  assert.match(await run("visitor", ["verify", `${HUB}/training/${slug}`]), /Everything fits/);
+  assert.deepEqual([...new Set(problems)], []);
+  say("everything works");
+} catch (error) {
+  console.error(error);
+  for (const child of running) if (child.log) console.error(`--- ${child.spawnargs.slice(1, 3).join(" ")}\n${child.log.slice(-1500)}`);
+  console.error([...new Set(problems)].slice(0, 10));
+  process.exitCode = 1;
+} finally {
+  for (const child of running) if (child.exitCode === null) child.kill("SIGKILL");
+  await browser.close();
+  guard.close();
+  rmSync(home, { recursive: true, force: true });
+}

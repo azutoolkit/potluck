@@ -5,6 +5,7 @@ module Potluck
     include Azu::Endpoint(Sessions::DestroyRequest, Azu::Response::Empty)
 
     delete "/logout"
+    humans_only!
 
     def call : Azu::Response::Empty
       Session.session.delete

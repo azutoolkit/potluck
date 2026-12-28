@@ -91,6 +91,7 @@ module Potluck
     include WebPage
 
     post "/training/:slug/flags"
+    humans_only!
 
     def call : Azu::Response::Empty
       person = current_user || return go("/login")

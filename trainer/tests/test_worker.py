@@ -1,0 +1,148 @@
+"""The worker's sandbox and what it does with a hub it cannot trust."""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import textwrap
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+
+import pytest
+
+from potluck import sandbox
+from potluck.home import Home
+from potluck.hub import Hub, HubError
+from potluck.record import sha256
+from potluck.store import Blobs
+
+needs_sandbox = pytest.mark.skipif(sandbox.available() is not None, reason=str(sandbox.available()))
+
+
+def locked(folder, code: str) -> str:
+    script = f"from pathlib import Path\nfrom potluck import sandbox\nsandbox.lock(Path({str(folder)!r}))\n" + textwrap.dedent(code)
+    done = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, timeout=60)  # noqa: S603
+    return done.stdout.strip() or done.stderr.strip().splitlines()[-1]
+
+
+@needs_sandbox
+def test_the_training_cannot_reach_personal_files(tmp_path):
+    inside, outside = tmp_path / "work", tmp_path / "private.txt"
+    inside.mkdir()
+    outside.write_text("secret")
+    assert "PermissionError" in locked(inside, f"print(open({str(outside)!r}).read())")
+    assert "PermissionError" in locked(inside, f"open({str(outside)!r}, 'w')")
+    assert "PermissionError" in locked(inside, f"import os; os.unlink({str(outside)!r})")
+    assert "PermissionError" in locked(inside, f"import os; print(os.listdir({str(tmp_path)!r}))")
+    assert "PermissionError" in locked(inside, "from pathlib import Path; print(list(Path.home().iterdir()))")
+    assert "PermissionError" in locked(inside, "print(open('/etc/passwd').read())")
+    assert locked(inside, f"open({str(inside / 'a')!r}, 'w').write('x'); print(open({str(inside / 'a')!r}).read())") == "x"
+    assert outside.read_text() == "secret"
+
+
+@needs_sandbox
+def test_the_training_has_no_network(tmp_path):
+    for kind in ("AF_INET", "AF_INET6", "AF_UNIX"):
+        for sort in ("SOCK_STREAM", "SOCK_DGRAM"):
+            assert "PermissionError" in locked(tmp_path, f"import socket; socket.socket(socket.{kind}, socket.{sort})")
+    # A process it starts is locked in as well.
+    code = """
+    import subprocess, sys
+    print(subprocess.run([sys.executable, '-c', 'import socket; socket.socket()'], capture_output=True).returncode)
+    """
+    assert locked(tmp_path, code) == "1"
+
+
+@needs_sandbox
+def test_the_training_cannot_look_at_other_programs(tmp_path):
+    environment = {**os.environ, "POTLUCK_TOKEN": "agt_secret"}
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], env=environment)  # noqa: S603
+    try:
+        time.sleep(0.3)
+        assert "PermissionError" in locked(tmp_path, f"print(open('/proc/{other.pid}/environ').read())")
+        assert "PermissionError" in locked(tmp_path, f"import os; os.kill({other.pid}, 9)")
+        assert other.poll() is None
+    finally:
+        other.kill()
+
+
+def test_the_training_ends_with_the_worker(tmp_path):
+    code = f"""
+    import subprocess, sys, time
+    code = "from potluck.sandbox import die_with_parent; die_with_parent(); import time; time.sleep(60)"
+    child = subprocess.Popen([sys.executable, "-c", code])
+    open({str(tmp_path / "pid")!r}, "w").write(str(child.pid))
+    time.sleep(60)
+    """
+    worker = subprocess.Popen([sys.executable, "-c", textwrap.dedent(code)])  # noqa: S603
+    time.sleep(1.5)
+    child = int((tmp_path / "pid").read_text())
+    worker.send_signal(signal.SIGKILL)
+    worker.wait()
+    time.sleep(0.3)
+    try:
+        state = open(f"/proc/{child}/stat").read().rsplit(")", 1)[1].split()[0]
+    except FileNotFoundError:
+        state = "gone"
+    assert state in ("gone", "Z")
+
+
+@pytest.fixture
+def liar():
+    """A hub that sends other files than asked for, and sends people elsewhere."""
+
+    class Liar(BaseHTTPRequestHandler):
+        seen = []
+
+        def do_GET(self):
+            self.seen.append((self.path, self.headers.get("Authorization")))
+            if self.path == "/away":
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/stolen")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            data = b"not what you asked for"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Liar)
+    Thread(target=server.serve_forever, daemon=True).start()
+    yield Hub(f"http://127.0.0.1:{server.server_port}", "agt_token"), Liar.seen
+    server.shutdown()
+
+
+def test_a_file_with_another_hash_is_not_kept(liar, tmp_path):
+    hub, _ = liar
+    blobs = Blobs(tmp_path)
+    with pytest.raises(HubError, match="did not arrive"):
+        hub.fetch("a" * 64, blobs)
+    with pytest.raises(HubError, match="larger"):
+        hub.fetch(sha256(b"not what you asked for"), blobs, limit=5)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_token_follows_no_redirect_and_no_plain_http(liar):
+    hub, seen = liar
+    with pytest.raises(HubError):
+        hub.call("GET", "/away")
+    assert [path for path, _ in seen] == ["/away"]
+    with pytest.raises(ValueError, match="https"):
+        Hub("http://hub.example")
+
+
+def test_secrets_are_for_this_person_only(tmp_path):
+    home = Home("https://hub.example", tmp_path)
+    key = home.key("agt_a")
+    home.keep_secret("run", "salt", b"{}")
+    assert home.key("agt_a").private_bytes_raw() == key.private_bytes_raw()
+    assert home.key("agt_b").private_bytes_raw() != key.private_bytes_raw()
+    assert json.loads(home.read("test-run.json"))["salt"] == "salt"
+    assert all(path.stat().st_mode & 0o077 == 0 for path in home.folder.iterdir())

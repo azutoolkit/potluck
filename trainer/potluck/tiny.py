@@ -48,8 +48,8 @@ def make_base(folder: Path, steps: int = 250, seed: int = 1) -> Path:
     raw.decoder = decoders.Fuse()
     tokenizer = PreTrainedTokenizerFast(
         tokenizer_object=raw,
-        eos_token="<eos>",
-        pad_token="<pad>",
+        eos_token="<eos>",  # noqa: S106
+        pad_token="<pad>",  # noqa: S106
         unk_token="<unk>",  # noqa: S106
     )
     torch.manual_seed(seed)
