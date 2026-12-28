@@ -2,6 +2,7 @@
 
 import io
 import os
+import socket
 import subprocess
 import sys
 import tarfile
@@ -12,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from gguf import GGUFReader
+from test_worker import listening
 
 from potluck import mesh, sandbox
 from potluck.engine import unpack_base
@@ -84,13 +86,10 @@ def test_the_program_has_the_network_and_no_files(tmp_path):
 @needs_sandbox
 def test_the_program_cannot_use_the_sockets_of_other_programs(tmp_path):
     """Docker's socket, or the desktop's, would do for it what it may not do itself."""
-    code = """
-    import socket
-    server = socket.socket(socket.AF_UNIX)
-    server.connect("/var/run/docker.sock")
-    print("connected")
-    """
-    assert "PermissionError" in networked(tmp_path, code)
+    with listening(socket.AF_UNIX, socket.SOCK_STREAM) as address:
+        code = f"import socket; socket.socket(socket.AF_UNIX).connect({address!r}); print('connected')"
+        assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "connected"  # noqa: S603
+        assert "PermissionError" in networked(tmp_path, code)
 
 
 @needs_sandbox
@@ -136,7 +135,7 @@ def test_everybody_makes_the_same_file(world, honest, tmp_path):
     from gguf import quants
 
     near = quants.dequantize(found.data, found.tensor_type)
-    assert np.abs(near - merged["model.layers.0.mlp.down_proj.weight"].numpy()).max() < 0.01
+    assert np.abs(near - merged["model.layers.0.mlp.down_proj.weight"].cpu().numpy()).max() < 0.01
 
     # Another file in its place is found.
     changed, body = [], None

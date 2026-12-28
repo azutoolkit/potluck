@@ -3,10 +3,13 @@
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
+import tempfile
 import textwrap
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
@@ -24,7 +27,18 @@ needs_sandbox = pytest.mark.skipif(sandbox.available() is not None, reason=str(s
 def locked(folder, code: str) -> str:
     script = f"from pathlib import Path\nfrom potluck import sandbox\nsandbox.lock(Path({str(folder)!r}))\n" + textwrap.dedent(code)
     done = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, timeout=60)  # noqa: S603
-    return done.stdout.strip() or done.stderr.strip().splitlines()[-1]
+    return done.stdout.strip() or (done.stderr.strip().splitlines() or [""])[-1]
+
+
+@contextmanager
+def listening(kind: int, sort: int):
+    """A server outside of the sandbox, and how to reach it. What is sent there is noted."""
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder, socket.socket(kind, sort) as server:  # noqa: S108 - a short path
+        address = {socket.AF_INET: ("127.0.0.1", 0), socket.AF_INET6: ("::1", 0)}.get(kind, f"{folder}/socket")
+        server.bind(address)
+        if sort == socket.SOCK_STREAM:
+            server.listen()
+        yield server.getsockname()
 
 
 @needs_sandbox
@@ -44,15 +58,24 @@ def test_the_training_cannot_reach_personal_files(tmp_path):
 
 @needs_sandbox
 def test_the_training_has_no_network(tmp_path):
+    def reach(address) -> str:
+        return f"import socket; s = socket.socket(socket.{kind}, socket.{sort}); s.connect({address!r}); s.send(b'x'); print('reached')"
+
     for kind in ("AF_INET", "AF_INET6", "AF_UNIX"):
         for sort in ("SOCK_STREAM", "SOCK_DGRAM"):
-            assert "PermissionError" in locked(tmp_path, f"import socket; socket.socket(socket.{kind}, socket.{sort})")
-    # A process it starts is locked in as well.
-    code = """
-    import subprocess, sys
-    print(subprocess.run([sys.executable, '-c', 'import socket; socket.socket()'], capture_output=True).returncode)
-    """
-    assert locked(tmp_path, code) == "1"
+            try:
+                with listening(getattr(socket, kind), getattr(socket, sort)) as address:
+                    code = reach(address)
+                    outside = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)  # noqa: S603
+                    assert outside.stdout.strip() == "reached"
+                    assert "PermissionError" in locked(tmp_path, code)
+                    # A process it starts is locked in as well.
+                    child = (
+                        f"import subprocess, sys; print(subprocess.run([sys.executable, '-c', {code!r}], capture_output=True).returncode)"
+                    )
+                    assert locked(tmp_path, child) == "1"
+            except OSError:
+                assert kind == "AF_INET6"  # some machines have none
 
 
 @needs_sandbox
@@ -61,7 +84,18 @@ def test_the_training_cannot_look_at_other_programs(tmp_path):
     other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], env=environment)  # noqa: S603
     try:
         time.sleep(0.3)
-        assert "PermissionError" in locked(tmp_path, f"print(open('/proc/{other.pid}/environ').read())")
+        code = f"print(open('/proc/{other.pid}/environ').read())"
+        if sys.platform == "darwin":
+            code = f"""
+            import ctypes
+            name, size, data = (ctypes.c_int * 3)(1, 49, {other.pid}), ctypes.c_size_t(1 << 20), ctypes.create_string_buffer(1 << 20)
+            if ctypes.CDLL(None, use_errno=True).sysctl(name, 3, data, ctypes.byref(size), None, 0) != 0:
+                raise PermissionError(ctypes.get_errno())
+            print("agt_secret" if b"agt_secret" in data.raw else "nothing")
+            """
+        outside = subprocess.run([sys.executable, "-c", textwrap.dedent(code)], capture_output=True, text=True)  # noqa: S603
+        assert "agt_secret" in outside.stdout
+        assert "PermissionError" in locked(tmp_path, code)
         assert "PermissionError" in locked(tmp_path, f"import os; os.kill({other.pid}, 9)")
         assert other.poll() is None
     finally:

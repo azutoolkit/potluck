@@ -145,7 +145,11 @@ def _seatbelt(folder: Path, network: bool, programs: list[str]) -> None:
     home = Path.home().resolve()
     python = [name for name in python if Path(name).resolve() not in (home, *home.parents)]
     system = [
-        "/usr",
+        "/usr/bin",
+        "/usr/lib",
+        "/usr/libexec",
+        "/usr/sbin",
+        "/usr/share",
         "/bin",
         "/sbin",
         "/System",
@@ -158,9 +162,14 @@ def _seatbelt(folder: Path, network: bool, programs: list[str]) -> None:
     (version 1)
     (deny default)
     (import "bsd.sb")
+    ; Apple's basic rules allow more than is needed here. What comes later wins.
+    (deny network*)
+    (deny file-read-data file-write* (subpath "/private/etc") (subpath "/Users") (subpath "/Volumes"))
     (allow process-fork)
     (allow signal (target same-sandbox))
     (allow sysctl-read)
+    ; The arguments and the environment of other programs, where secrets can be.
+    (deny sysctl-read (sysctl-name "kern.procargs") (sysctl-name "kern.procargs2"))
     (allow file-read-metadata)
     (allow file-read* process-exec* file-map-executable {places([*system, *python, *programs])})
     (allow file-read* file-write* {places([folder])})
