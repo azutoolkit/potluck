@@ -1,0 +1,9 @@
+module Potluck
+  struct Agents::CreateRequest
+    include Azu::Request
+
+    getter name : String
+
+    validate name, presence: true, size: 1..60
+  end
+end

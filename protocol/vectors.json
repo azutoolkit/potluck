@@ -1,0 +1,79 @@
+{
+  "canonical": [
+    {
+      "value": {
+        "b": 1,
+        "a": [
+          true,
+          null,
+          -5
+        ]
+      },
+      "text": "{\"a\":[true,null,-5],\"b\":1}"
+    },
+    {
+      "value": {
+        "text": "quote \" slash \\ / tab\t line\n bell\u0007 del é 😀  "
+      },
+      "text": "{\"text\":\"quote \\\" slash \\\\ / tab\\t line\\n bell\\u0007 del é 😀  \"}"
+    },
+    {
+      "value": {
+        "z": {},
+        "list": [],
+        "nested": {
+          "y": "",
+          "x": 9007199254740991
+        }
+      },
+      "text": "{\"list\":[],\"nested\":{\"x\":9007199254740991,\"y\":\"\"},\"z\":{}}"
+    },
+    {
+      "value": {
+        "a_b": 1,
+        "aB": 2,
+        "a": 3,
+        "A": 4
+      },
+      "text": "{\"A\":4,\"a\":3,\"aB\":2,\"a_b\":1}"
+    }
+  ],
+  "entries": [
+    {
+      "chain": "example",
+      "seq": 1,
+      "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+      "kind": "run.proposed",
+      "at": "2026-01-01T00:00:00Z",
+      "body": {
+        "title": "Ünïcode",
+        "n": 1
+      },
+      "hash": "e21e7e3ebef93b4b6b677f674c188653c5a20a781aa8d81e28365bcbc8fe205a"
+    },
+    {
+      "chain": "example",
+      "seq": 2,
+      "prev": "e21e7e3ebef93b4b6b677f674c188653c5a20a781aa8d81e28365bcbc8fe205a",
+      "kind": "run.approved",
+      "at": "2026-01-01T00:00:01Z",
+      "body": {
+        "by": "c_2"
+      },
+      "hash": "03d0ec73bcb7b18e05c26ef911eabbf4dd1ad47788c1affae8ee2bc26827d690"
+    }
+  ],
+  "signature": {
+    "key": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+    "statement": {
+      "type": "potluck/contribution/1",
+      "run": "example",
+      "round": 1,
+      "shard": 2,
+      "start": "0000000000000000000000000000000000000000000000000000000000000000",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "examples": 80
+    },
+    "signature": "3c051dec3bcd72aaf71caf3970e174e72321830dddf67bdf588c4bbd9b5868957827027780ad6280ffc2cea577fdaacc3bac652d643ee80687668f771b403e0c"
+  }
+}

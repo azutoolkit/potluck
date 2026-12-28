@@ -1,0 +1,135 @@
+# Working in hub
+
+`hub` is an Azu web application written in Crystal, created with the Azu CLI (`azu`).
+The module is `Potluck` and the entry point is `src/hub.cr`. This file is for AI coding agents and
+for people who are new to the project: it says how to find out what is here, how to run things, and which
+rules the code follows.
+
+## Start here
+
+```bash
+azu context --json    # this project: versions, database, models, routes, jobs, env names (reads files only)
+azu commands --json   # every azu command with its options (the CLI described as data)
+azu doctor --json     # is this machine ready: Crystal, shards, database, env, port
+```
+
+## Running azu without a terminal
+
+- Add `--json` and you get exactly one JSON document on stdout; log lines go to stderr.
+- Exit codes: `0` done, `1` it ran and failed, `2` the call was wrong (unknown option, bad value) and nothing changed.
+- A destructive command (`db:drop`, `db:reset`, `db:rollback`, `session:clear`) asks first. Without a terminal it
+  ends with exit code 2 instead: pass `--yes` when the change is intended, and `--dry-run` first where it exists.
+- `azu <command> --help` prints the options and never runs the command.
+- `azu dev`, `azu console` and `azu joobq` are interactive screens for a person. Do not start them from a script.
+
+## Everyday commands
+
+```bash
+shards install                         # dependencies
+azu db:setup                           # create the database and run the migrations
+azu db:status --json                   # which migrations are applied
+azu db:migrate                         # run pending migrations
+azu db:seed                            # run src/db/seed.cr and src/db/seeds/, once each
+azu routes --json                      # the routes, exact (compiles the app)
+azu test                               # crystal spec (azu test --filter NAME runs matching examples)
+azu test --json                        # the counts and the failing examples as one JSON document
+azu verify --json                      # format, type check, lint and specs as one JSON document
+crystal tool format --check src spec   # formatting, as CI checks it
+shards build                           # compile to bin/hub
+```
+
+## Generating code
+
+Prefer the generators to hand-written boilerplate: they keep names, files, schema and templates in step.
+
+```bash
+azu generate scaffold Post title:string body:text published:bool --dry-run   # lists the files, writes nothing
+azu generate scaffold Post title:string body:text published:bool --yes       # writes them
+azu undo --dry-run                                                           # what the last generate would revert
+azu undo                                                                     # revert it (files edited since are kept)
+```
+
+For work with AI: `azu generate policy` (who may do what with a record), `mcp_tool` (an endpoint agents call),
+`ai` (a question to a model) and `run` (durable steps, with a person's approval).
+
+`azu commands --json` lists the generator types (`generators`) and the field types (`field_types`). Fields are
+`name:type`, with `user:references` for a foreign key. After a generator that adds a table, run `azu db:migrate`.
+
+## Documentation for the installed versions
+
+After `shards install` the documentation of each library, at the version this project uses, is on disk.
+Read it there instead of answering from memory: these libraries change between releases.
+
+| Library | Start at | For |
+| --- | --- | --- |
+| Azu | `lib/azu/docs/SUMMARY.md` | endpoints, request contracts, responses, templates, channels, handlers |
+| CQL | `lib/cql/docs/SUMMARY.md` | models, queries, migrations, schema |
+| JoobQ | `lib/joobq/docs/SUMMARY.md` | background jobs, queues, the worker (when the project has jobs) |
+| Azu, for agents | `lib/azu/docs/reference/api/mcp.md`, `lib/azu/docs/reference/api/structured.md` | offering endpoints to AI agents as MCP tools (`require "azu/mcp"`, `mcp_tool`), and reading a model's JSON into a request contract (`Azu::Structured`); azu 1.7.0 and later |
+
+`lib/` is installed code: read it, never edit it.
+
+## Where things are
+
+| Path | Holds |
+| --- | --- |
+| `src/hub.cr` | Boot: loads `.env`, configuration, the handler pipeline |
+| `src/endpoints/<plural>/<action>_endpoint.cr` | One route each: `Potluck::Posts::CreateEndpoint` |
+| `src/requests/` | Input contracts: `Azu::Request` structs with `validate` |
+| `src/pages/` and `public/templates/` | Response pages and their Jinja templates |
+| `src/services/` | Business logic the endpoints call |
+| `src/models/` | CQL models (`CQL::ActiveRecord::Model`) |
+| `src/db/schema.cr`, `src/db/migrations/` | Table declarations and timestamped migrations |
+| `src/db/seed.cr`, `src/db/seeds/` | Seed data |
+| `src/jobs/`, `src/channels/` | Background jobs (JoobQ) and WebSocket channels |
+| `spec/` | Specs, mirroring `src/` |
+
+## Rules the code follows
+
+- An endpoint is `Azu::Endpoint(Request, Response)` with exactly one response type. An action that writes
+  answers with a redirect and status 303 (`Azu::Response::Empty`); an action that renders returns its page.
+  Never a union of response types.
+- Input goes through a request struct and its `validate` rules before a service sees it.
+- Names follow `Potluck::<Plural>::<Action><Layer>` and the file path follows the name.
+- Templates autoescape. Use `| safe` only on HTML this application built itself (the CSRF tag), never on a
+  value that came from a user. Every form carries the CSRF field.
+- An AI agent reaches the app only at `/mcp` and below `/agent/`, through `AgentAccess.gate` (`src/initializers/agents.cr`), with a
+  token a person made at `/account/agents`. Only the token's digest is stored. Never log a token or put one in a spec: specs
+  use `SpecAgent::TOKEN` (`spec/support/spec_agent.cr`).
+- A new tool is an endpoint below `/agent/` (`azu generate mcp_tool`). It works for `AgentAccess.person(principal!)`, the person the
+  agent acts for: it reads and writes that person's records and answers 404 for anyone else's.
+- What a person has to decide is never a tool. Put it in a durable run as an `approval` step, and decide it in an
+  endpoint a signed-in person calls, after asking the record's policy.
+- What a model or an agent wrote is untrusted text: escape it in templates, say on the page who wrote it, and let no
+  code decide by it.
+- Secrets are read with `Azu::Env.secret("NAME")`. The value lives in `.env` (git-ignored); the name is listed
+  in `.env.example`. Never write a secret into source, a template, a spec or a log line, and never commit `.env`.
+- A schema change is a new migration (`azu generate migration ...`) with a reversible `change` method; `azu db:migrate`
+  regenerates `src/db/schema.cr` from the database, so do not edit that file by hand. Do not edit a migration that
+  has been applied.
+- SQL values are bound as parameters through CQL; never interpolate input into SQL.
+
+## Before you say it is done
+
+```bash
+azu verify      # or azu verify --json
+shards build
+```
+
+`azu verify` runs, in order, `crystal tool format --check src spec`, a type check of the first target in `shard.yml`, ameba when it
+is installed, and the specs (as `CRYSTAL_ENV=test`), and stops at the first step that fails. With `--json` it answers
+one document: `failed_step` names the step, and the step says what went wrong (the files to format, the compiler's
+file, line and message, the lint issues, the failing examples). `shards build` also links the binary, which the
+type check does not.
+
+Both must pass. If one fails, report its output; do not skip or delete the failing spec.
+
+When `azu.contracts.lock` exists, `azu verify` also compares what the app promises (its `expects`/`ensures`/`invariant`
+contracts, every request `validate` rule and the OpenAPI document) with that file. A change to one fails with
+`failed_step: "contracts"`, `error: "spec_mutation"` and the before and after of each promise. Do not make the run
+green by accepting it yourself: show the person the changes (`azu contracts:accept --dry-run`) and leave
+`azu contracts:accept` to them.
+
+When the app declares durable runs (azu/runs), `azu runs:list --json` and `azu runs:show <id> --json` show what they
+are doing and which approval step waits for a person. Deciding one is not yours: tell the person the run and the
+step, and leave `azu runs:approve` to them (it needs a terminal).
