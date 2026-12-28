@@ -4,6 +4,8 @@ require "session"
 # The session lives in an encrypted cookie, so it works behind any number of processes.
 class UserSession < Session::Base
   property user_id : Int64? = nil
+  # The token of this session's forms. One for all its pages, so a second tab does not break the first.
+  property csrf : String? = nil
 
   def authenticated? : Bool
     !user_id.nil?
@@ -25,6 +27,17 @@ Session.configure do |config|
   # need server-side revocation.
   config.timeout = 8.hours
   config.store = Session::CookieStore(UserSession).new
+end
+
+# Keeps the token of the forms in the encrypted session.
+class FormTokenStore < Azu::Handler::CSRF::TokenStore
+  def read(context : HTTP::Server::Context) : String?
+    Session.session.current_session.csrf
+  end
+
+  def write(context : HTTP::Server::Context, token : String) : Nil
+    Session.session.current_session.csrf = token
+  end
 end
 
 {% if @top_level.has_constant?("Azu") && Azu.has_constant?("Dev") && Azu::Dev.has_constant?("IntegrationEvents") %}

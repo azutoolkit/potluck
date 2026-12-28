@@ -4,6 +4,7 @@ module Potluck
     include Authentication
 
     get "/login"
+    public!
 
     def call : Sessions::NewPage
       Sessions::NewPage.new(csrf_tag, flash_messages)

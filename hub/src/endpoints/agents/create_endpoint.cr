@@ -11,15 +11,18 @@ module Potluck
     MOST = 20
 
     post "/account/agents"
+    humans_only!
 
     def call : Agents::IndexPage
       user = current_user || return sign_in_first
       if agents_of(user).count(&.revoked_at.nil?) >= MOST
-        raise Azu::Response::Error.new("You have #{MOST} agents", HTTP::Status::CONFLICT, ["Revoke one you no longer use first"])
+        raise Azu::Response::Error.new("You have #{MOST} computers", HTTP::Status::CONFLICT, ["Revoke one you no longer use first"])
       end
 
+      raise Azu::Response::Forbidden.new if create_request.kind == "judge" && !user.maintainer?
+
       token = Azu::Auth::AgentToken.generate(AgentAccess::PREFIX)
-      ::Agent.new(user.id!, create_request.name.strip, Azu::Auth::AgentToken.digest(token), Azu::Auth::AgentToken.hint(token)).save!
+      ::Agent.new(user.id!, create_request.name.strip, Azu::Auth::AgentToken.digest(token), Azu::Auth::AgentToken.hint(token), kind: create_request.kind).save!
       agents_page(user, token)
     end
   end

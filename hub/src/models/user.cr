@@ -25,6 +25,11 @@ class User
     role == "maintainer"
   end
 
+  # The account was deleted (`Potluck::Accounts.delete`): nobody is signed in with it any more.
+  def gone? : Bool
+    password_digest == "!"
+  end
+
   def public_id! : String
     public_id || raise "user #{id} has no public id"
   end

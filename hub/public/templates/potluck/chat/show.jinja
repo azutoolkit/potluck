@@ -1,0 +1,42 @@
+{% extends "app_layout.jinja" %}
+{% block title %}{% if chat %}{{ chat.title }}{% else %}New chat{% endif %} · Potluck{% endblock %}
+{% block head %}<script src="/assets/chat.js" defer></script>{% endblock %}
+{% block main_class %}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="mx-auto grid max-w-7xl md:grid-cols-[17rem_1fr]" data-chat data-csrf="{{ csrf }}" data-id="{% if chat %}{{ chat.id }}{% else %}0{% endif %}">
+  <details class="border-b border-base-300 md:hidden" data-chat-drawer><summary class="cursor-pointer px-4 py-3 text-sm font-medium">Your chats</summary><div class="px-3 pb-4" data-drawer-slot></div></details>
+  <aside class="hidden border-r border-base-300 md:block"><div class="sticky top-16 flex h-[calc(100dvh-4rem)] flex-col gap-3 p-3" data-chat-list>
+    <a class="btn btn-outline btn-sm" href="/chat">New chat</a>
+    <label class="block"><span class="sr-only">Search your chats</span><input class="input input-sm w-full" type="search" placeholder="Search titles" data-search></label>
+    <nav class="min-h-0 flex-1 overflow-y-auto" aria-label="Your chats"><ul class="space-y-1" data-titles>{% for one in chats %}<li><a class="block truncate rounded-field px-3 py-2 text-sm hover:bg-base-200 {% if chat and chat.id == one.id %}bg-base-200 font-medium{% endif %}" href="/chat/{{ one.id }}" {% if chat and chat.id == one.id %}aria-current="page"{% endif %}>{{ one.title }}</a></li>{% endfor %}</ul></nav>
+    <p class="text-xs text-base-content/70">{{ used }} of {{ most }} messages today.{% if not sharing %} <a class="link" href="/account/agents">Share a computer</a> for more.{% endif %}</p>
+  </div></aside>
+  <section class="flex h-[calc(100dvh-7.5rem)] min-w-0 flex-col md:h-[calc(100dvh-4rem)]" aria-label="Chat">
+    {% if chat %}<div class="flex items-center gap-2 border-b border-base-300 px-4 py-2"><h1 class="min-w-0 flex-1 truncate text-sm font-semibold" data-title>{{ chat.title }}</h1>
+      <button class="btn btn-ghost btn-xs" type="button" data-rename>Rename</button>
+      <form action="/chat/{{ chat.id }}/delete" method="post" data-delete-chat>{{ csrf_tag | safe }}<button class="btn btn-ghost btn-xs text-error" type="submit">Delete</button></form></div>{% endif %}
+    <div class="min-h-0 flex-1 overflow-y-auto" data-scroll><div class="mx-auto max-w-3xl space-y-6 px-4 py-6" data-messages>
+      {% if not chat %}<div data-empty class="pt-6 sm:pt-16"><h1 class="text-3xl font-bold tracking-tight">What would you like to know{% if handle %}, {{ handle }}{% endif %}?</h1>
+        <p class="mt-4 max-w-xl text-base-content/80">Before your first message: a member's computer writes the answer, and whoever runs it could read what you ask. Leave out passwords, and private things about you or others. The computer is not told who you are.</p>
+        <p class="mt-2 text-base-content/80">Models make mistakes, so check what matters. <a class="link" href="/safety">How we keep you safe</a></p></div>{% endif %}
+      {% for line in lines %}{% if line.mine %}<article class="flex flex-col items-end gap-1" data-question="{{ line.id }}"><h2 class="sr-only">You</h2><p class="max-w-[85%] whitespace-pre-wrap break-words rounded-box bg-primary/10 px-4 py-3" data-text>{{ line.text }}</p><button class="btn btn-ghost btn-xs" type="button" data-edit>Edit</button></article>
+      {% else %}<article data-answer="{{ line.id }}" data-state="{{ line.state }}"><h2 class="mb-1 text-sm font-semibold">{{ line.model }}</h2><div class="prose-chat" data-body>{{ line.html | safe }}</div><p class="mt-1 text-sm text-base-content/70" data-note></p><div class="mt-1 flex gap-1" data-tools><button class="btn btn-ghost btn-xs" type="button" data-copy-answer>Copy</button><button class="btn btn-ghost btn-xs" type="button" data-again>Try again</button><button class="btn btn-ghost btn-xs" type="button" data-report>Report</button></div></article>{% endif %}{% endfor %}
+    </div></div>
+    <p class="sr-only" role="status" aria-live="polite" data-said></p>
+    <form class="mx-auto w-full max-w-3xl px-4 pb-4" data-ask>
+      <p class="alert alert-error alert-soft mb-2 text-sm" role="alert" data-error hidden></p>
+      {% if not safety %}<p class="mb-2 text-xs text-warning">Development: messages are not checked for safety.</p>{% endif %}
+      {% if models | length == 0 %}<p class="alert mb-2 text-sm">No model is online yet. It will open here when the community releases one.</p>{% endif %}
+      <div class="rounded-box border border-base-300 bg-base-100 p-2 focus-within:border-primary">
+        <label class="sr-only" for="ask">Your message</label>
+        <textarea class="textarea textarea-ghost w-full resize-none border-0 focus:outline-none" id="ask" name="text" rows="2" maxlength="8000" placeholder="Write a message" required {% if models | length == 0 %}disabled{% endif %}></textarea>
+        <div class="flex items-center justify-between gap-2"><label class="min-w-0"><span class="sr-only">Model</span><select class="select select-ghost select-sm max-w-full" name="model"><option value="auto">Auto</option>{% for name in models %}<option value="{{ name }}" {% if model == name and chat %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+        <span class="flex gap-2"><button class="btn btn-sm" type="button" data-stop hidden>Stop</button><button class="btn btn-primary btn-sm" type="submit" data-send {% if models | length == 0 %}disabled{% endif %}>Send</button></span></div>
+      </div>
+    </form>
+  </section>
+</div>
+<dialog class="modal" data-dialog aria-labelledby="dialog-title"><div class="modal-box max-w-md"><h2 class="text-lg font-semibold" id="dialog-title" data-dialog-title></h2><p class="mt-2 text-sm text-base-content/80" data-dialog-text></p>
+  <form method="dialog" data-dialog-form><textarea class="textarea mt-3 w-full" rows="3" aria-labelledby="dialog-title" data-dialog-input></textarea><div class="modal-action"><button class="btn btn-ghost" value="cancel" formnovalidate>Cancel</button><button class="btn btn-primary" value="ok" data-dialog-ok></button></div></form></div></dialog>
+{% endblock %}

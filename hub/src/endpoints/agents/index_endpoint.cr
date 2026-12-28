@@ -6,6 +6,7 @@ module Potluck
     include Agents::Pages
 
     get "/account/agents"
+    humans_only!
 
     def call : Agents::IndexPage
       user = current_user || return sign_in_first

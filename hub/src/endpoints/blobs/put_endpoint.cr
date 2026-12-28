@@ -7,7 +7,7 @@ module Potluck
     include Azu::Endpoint(Blobs::PutRequest, JsonAnswer)
     include AgentTools::Device
 
-    ROOM       = 1_000_000_i64 # what a header may take more
+    ROOM       =      1_000_000_i64 # what a header may take more
     MOST_JUDGE = 32_000_000_000_i64
 
     put "/agent/blobs/:sha256"

@@ -22,10 +22,9 @@ describe Potluck::AgentTools::SubmitContributionEndpoint do
     answer.json["result"]["tools"].as_a.map(&.["name"].as_s).should contain "submit_contribution"
   end
 
-  # Replace this with what the tool does, once it is written.
-  it "says that it is not written yet" do
+  it "refuses arguments that make no sense" do
     client = Azu::Testing::Client.new(handlers: chain.call).as_agent(SpecAgent::TOKEN)
 
-    client.post("/agent/submit_contribution", json: {run: "run", round: 1, shard: 1, sha256: "sha256", examples: 1, signature: "signature"}).status_code.should eq 501
+    client.post("/agent/submit_contribution", json: {run: "r", round: 0, shard: -1, sha256: "x", examples: 0, signature: "x"}).status_code.should eq 422
   end
 end

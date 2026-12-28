@@ -2,6 +2,8 @@
 @import "tailwindcss" source(none);
 @source "../public/templates";
 @source "../public/assets/app.js";
+@source "../public/assets/chat.js";
+@source "../src/services/chat/markdown.cr";
 @source "../src/components";
 @source "./generator-classes.txt";
 @plugin "daisyui" {
@@ -9,25 +11,25 @@
   logs: false;
 }
 
-/* Keep Azu's blue accent while daisyUI supplies every component and theme. */
+/* A green accent; daisyUI supplies every component and theme. */
 @plugin "daisyui/theme" {
   name: "light";
   default: true;
-  --color-primary: #1d4ed8;
+  --color-primary: #17694a;
   --color-primary-content: #ffffff;
-  --color-base-200: #f3f5f9;
+  --color-base-200: #f2f5f1;
   --radius-box: 1rem;
   --radius-field: 0.625rem;
 }
 @plugin "daisyui/theme" {
   name: "dark";
   prefersdark: true;
-  --color-primary: #93b4ff;
-  --color-primary-content: #0e1834;
-  --color-base-100: #151b27;
-  --color-base-200: #0d121c;
-  --color-base-300: #283245;
-  --color-base-content: #e5ebf5;
+  --color-primary: #7fd1a8;
+  --color-primary-content: #08231a;
+  --color-base-100: #141a17;
+  --color-base-200: #1c2420;
+  --color-base-300: #33403a;
+  --color-base-content: #e8efeb;
   --radius-box: 1rem;
   --radius-field: 0.625rem;
 }
@@ -39,4 +41,18 @@
   @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
+}
+
+/* What a model writes: only the tags src/services/chat/markdown.cr makes. */
+@layer components {
+  .prose-chat { overflow-wrap: anywhere; line-height: 1.65; }
+  .prose-chat > * + * { margin-top: 0.85rem; }
+  .prose-chat ul { list-style: disc; padding-left: 1.4rem; }
+  .prose-chat ol { list-style: decimal; padding-left: 1.4rem; }
+  .prose-chat h3, .prose-chat h4, .prose-chat h5, .prose-chat h6 { font-weight: 600; }
+  .prose-chat a { text-decoration: underline; }
+  .prose-chat code { font-size: 0.9em; }
+  .prose-chat .code { position: relative; background: var(--color-base-200); border-radius: var(--radius-field); }
+  .prose-chat .code pre { overflow-x: auto; padding: 1rem; padding-top: 2.2rem; }
+  .prose-chat .code button { position: absolute; top: 0.4rem; right: 0.4rem; }
 }

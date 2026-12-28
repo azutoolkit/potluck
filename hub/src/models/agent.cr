@@ -42,6 +42,7 @@ class Agent
   # ends when its person stops being a maintainer.
   def principal : Azu::Auth::Agent?
     person = User.find?(user_id) || return
+    return if person.gone?
     scope = kind == "judge" ? "judge" : "train"
     return if scope == "judge" && !person.maintainer?
     Azu::Auth::Agent.new("agent-#{id}", name, permissions: [scope, "files"], delegator: person.principal)

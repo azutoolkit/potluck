@@ -4,6 +4,7 @@ module Potluck
     include Authentication
 
     delete "/account/agents/:id"
+    humans_only!
 
     def call : Azu::Response::Empty
       user = current_user || return redirect(to: "/login", status: 303)

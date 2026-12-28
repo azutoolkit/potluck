@@ -7,7 +7,7 @@ module Potluck
     UNKNOWN_USER_DIGEST = Crypto::Bcrypt::Password.create(Random::Secure.hex(16)).to_s
 
     private def current_user : User?
-      Session.session.current_session.user_id.try { |id| User.find?(id) }
+      Session.session.current_session.user_id.try { |id| User.find?(id) }.try { |user| user unless user.gone? }
     end
 
     private def authenticate(email : String, password : String) : User?

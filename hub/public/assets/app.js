@@ -123,3 +123,24 @@
     });
   });
 })();
+
+// Potluck: a training page keeps itself up to date, and shows the address of this hub in the command to check a run.
+(function () {
+  "use strict";
+  var verify = document.querySelector("[data-verify]");
+  if (verify) verify.textContent = verify.textContent.replace("verify /", "verify " + location.origin + "/");
+
+  var live = document.querySelector("[data-live]");
+  if (!live) return;
+  var busy = false;
+  setInterval(function () {
+    // Not while someone selects text or reads in a table, and not in a hidden tab.
+    if (busy || document.hidden || String(getSelection()) || live.contains(document.activeElement)) return;
+    busy = true;
+    fetch(live.dataset.live, { headers: { Accept: "text/html" } }).then(function (answer) {
+      return answer.ok ? answer.text() : null;
+    }).then(function (html) {
+      if (html !== null && html !== live.innerHTML) live.innerHTML = html;
+    }).catch(function () { /* offline: the next try may work */ }).finally(function () { busy = false; });
+  }, 4000);
+})();

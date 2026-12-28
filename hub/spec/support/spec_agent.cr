@@ -4,7 +4,7 @@
 module SpecAgent
   TOKEN  = Azu::Auth::AgentToken.generate(AgentAccess::PREFIX)
   PERSON = Azu::Auth::Identity.new("1", "person@example.com")
-  AGENT  = Azu::Auth::Agent.new("agent-1", "Spec agent", delegator: PERSON)
+  AGENT  = Azu::Auth::Agent.new("agent-1", "Spec agent", permissions: ["train", "files"], delegator: PERSON)
 end
 
 AgentAccess.lookup = ->(digest : String) do

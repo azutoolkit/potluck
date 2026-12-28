@@ -31,7 +31,7 @@ module Potluck
 
     enum Result
       Ok
-      Help    # the writer may need a person: show where to find one
+      Help # the writer may need a person: show where to find one
       Blocked
       Unknown # the safety model did not answer: nothing is sent on
     end

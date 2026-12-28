@@ -3,6 +3,7 @@ module Potluck::Health
     include Azu::Endpoint(HealthRequest, HealthPage)
 
     get "/health"
+    public!
 
     def call : HealthPage
       HealthPage.new(

@@ -1,5 +1,12 @@
 {# Edit labels, reorder links or add your own. Generators append before the end marker. #}
-<li><a href="/" data-nav-link><span class="size-2 rounded-full bg-primary/60" aria-hidden="true"></span>Overview</a></li>
-<li><a href="/account" data-nav-link><span class="size-2 rounded-full bg-primary/60" aria-hidden="true"></span>Account</a></li>
-<li><a href="/account/agents" data-nav-link><span class="size-2 rounded-full bg-primary/60" aria-hidden="true"></span>Agents</a></li>
+<li><a class="btn btn-ghost btn-sm" href="/chat" data-nav-link>Chat</a></li>
+<li><a class="btn btn-ghost btn-sm" href="/training" data-nav-link>Training</a></li>
+{% if signed_in %}
+<li><a class="btn btn-ghost btn-sm" href="/account/agents" data-nav-link>My computers</a></li>
+<li><a class="btn btn-ghost btn-sm" href="/account" data-nav-link>Account</a></li>
+{% if maintainer %}<li><a class="btn btn-ghost btn-sm" href="/maintainer" data-nav-link>Maintainer desk</a></li>{% endif %}
+{% else %}
+<li><a class="btn btn-ghost btn-sm" href="/safety" data-nav-link>Safety</a></li>
+<li><a class="btn btn-ghost btn-sm" href="/login" data-nav-link>Sign in</a></li>
+{% endif %}
 {# azu:sections:end #}

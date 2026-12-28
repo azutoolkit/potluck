@@ -1,0 +1,8 @@
+<a class="block rounded-box border border-base-300 p-5 hover:border-primary" href="/training/{{ run.slug }}">
+  <span class="flex flex-wrap items-baseline justify-between gap-2">
+    <span class="text-lg font-semibold">{{ run.title }}</span>
+    <span class="text-sm">{% if run.status == "running" %}Round {{ run.round }} of {{ run.rounds }}{% elif run.status == "finished" %}Finished{% elif run.status == "proposed" %}Waits for approval{% else %}Stopped{% endif %}</span>
+  </span>
+  <span class="mt-1 block text-base-content/80">{{ run.goal }}</span>
+  <progress class="progress progress-primary mt-3 block w-full" value="{{ run.percent }}" max="100" aria-label="{{ run.percent }}% done"></progress>
+</a>

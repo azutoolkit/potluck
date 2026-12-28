@@ -21,11 +21,4 @@ describe Potluck::AgentTools::ListTrainingRunsEndpoint do
     answer.status_code.should eq 200
     answer.json["result"]["tools"].as_a.map(&.["name"].as_s).should contain "list_training_runs"
   end
-
-  # Replace this with what the tool does, once it is written.
-  it "says that it is not written yet" do
-    client = Azu::Testing::Client.new(handlers: chain.call).as_agent(SpecAgent::TOKEN)
-
-    client.get("/agent/list_training_runs", params: {} of String => String).status_code.should eq 501
-  end
 end

@@ -7,17 +7,21 @@ module Potluck
     include Authentication
 
     post "/register"
+    public!
 
     def call : Azu::Response::Empty
       throttle_register!
       email = create_request.email.strip.downcase
       return email_taken if User.find_by(email: email)
+      return name_taken if User.find_by(handle: create_request.handle)
 
       begin
-        User.new(email: email, password_digest: Crypto::Bcrypt::Password.create(create_request.password).to_s).save!
+        User.new(email: email, password_digest: Crypto::Bcrypt::Password.create(create_request.password).to_s, handle: create_request.handle).save!
       rescue ex
-        raise ex unless User.find_by(email: email) # another request registered the same email first
-        return email_taken
+        # another request registered the same email or name first
+        return email_taken if User.find_by(email: email)
+        return name_taken if User.find_by(handle: create_request.handle)
+        raise ex
       end
 
       AzuAuthTelemetry.record("sign-up", "accepted")
@@ -32,6 +36,12 @@ module Potluck
     private def email_taken : Azu::Response::Empty
       AzuAuthTelemetry.record("sign-up", "rejected")
       Session.session.flash["error"] = "That email is already registered"
+      redirect to: "/register", status: 303
+    end
+
+    private def name_taken : Azu::Response::Empty
+      AzuAuthTelemetry.record("sign-up", "rejected")
+      Session.session.flash["error"] = "Someone has this name already"
       redirect to: "/register", status: 303
     end
   end

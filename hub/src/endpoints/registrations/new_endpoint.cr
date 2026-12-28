@@ -4,6 +4,7 @@ module Potluck
     include Authentication
 
     get "/register"
+    public!
 
     def call : Registrations::NewPage
       Registrations::NewPage.new(csrf_tag, flash_messages)

@@ -99,6 +99,16 @@ PotluckDB = Azu::CQL.schema :hub_db do
     timestamps
   end
 
+  table :reports do
+    primary :id, Int64
+    bigint :user_id
+    text :model
+    text :reason, sql_type: :text
+    text :answer, sql_type: :text
+    text :state
+    timestamps
+  end
+
   table :shards do
     primary :id, Int64
     bigint :training_run_id

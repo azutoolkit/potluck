@@ -4,7 +4,7 @@ module Potluck
     include Azu::Response::Negotiable
     include Azu::Templates::Renderable
 
-    def initialize(@agents : Array(::Agent), @csrf_tag : String, @address : String, @messages : Hash(String, String), @token : String? = nil)
+    def initialize(@agents : Array(::Agent), @csrf_tag : String, @address : String, @messages : Hash(String, String), @token : String? = nil, @user : ::User? = nil)
     end
 
     # What a visitor who is not signed in gets: the endpoint redirects them.
@@ -16,14 +16,17 @@ module Potluck
       return "" if @address.empty?
       active, revoked = @agents.partition(&.revoked_at.nil?)
       view data: {
-        "agents"    => active.map { |agent| row(agent) },
-        "revoked"   => revoked.map { |agent| row(agent) },
-        "csrf_tag"  => @csrf_tag,
-        "address"   => @address,
-        "messages"  => @messages,
-        "token"     => @token || "",
-        "app_name"  => "potluck",
-        "no_agents" => active.empty?,
+        "agents"     => active.map { |agent| row(agent) },
+        "revoked"    => revoked.map { |agent| row(agent) },
+        "csrf_tag"   => @csrf_tag,
+        "address"    => @address,
+        "messages"   => @messages,
+        "token"      => @token || "",
+        "app_name"   => "potluck",
+        "no_agents"  => active.empty?,
+        "signed_in"  => true,
+        "maintainer" => @user.try(&.maintainer?) || false,
+        "judge"      => @token ? @agents.max_by(&.id!).kind == "judge" : false,
       }
     end
 
@@ -32,6 +35,7 @@ module Potluck
       {
         "id"      => agent.id.to_s,
         "name"    => agent.name,
+        "kind"    => agent.kind || "train",
         "hint"    => agent.token_hint,
         "created" => day(agent.created_at),
         "used"    => day(agent.last_used_at),

@@ -39,7 +39,7 @@ module Potluck
 
   # Sends the safety model's questions to its own server, and all others to the mesh.
   class ModelRouter < Azu::AI::Client
-    def initialize(@chat : Azu::AI::Client, @safety : Azu::AI::Client, @safety_model : String)
+    def initialize(@chat : Azu::AI::Http, @safety : Azu::AI::Http, @safety_model : String)
     end
 
     def ask(request : Azu::AI::Request) : Azu::AI::Reply
@@ -50,7 +50,7 @@ module Potluck
       pick(request).stream(request, handle) { |text| yield text }
     end
 
-    private def pick(request : Azu::AI::Request) : Azu::AI::Client
+    private def pick(request : Azu::AI::Request) : Azu::AI::Http
       request.model == @safety_model ? @safety : @chat
     end
 

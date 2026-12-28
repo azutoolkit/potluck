@@ -1,24 +1,25 @@
 require "../spec_helper"
 
 describe Potluck::TrainingRunPolicy do
-  it "lets the owner approve, and nobody else" do
-    record = TrainingRun.new(slug: "slug", title: "title", goal: "goal", model_name: "model_name", model_licence: "model_licence", data_name: "data_name", data_licence: "data_licence", job: "job", test_commitment: "test_commitment", proposer_id: 1_i64, status: "status", round: 1, rounds: 1, shards: 1, adapter: "adapter")
-    Potluck::TrainingRunPolicy.new(Azu::Auth::Identity.new("1"), record).approve?.should be_true
+  record = TrainingRun.new("slug", "title", "goal", "model", "licence", "data", "licence", "{}", "test", 1_i64, "proposed", 0, 1, 1, "adapter", 60)
+  maintainer = ->(id : String) { Azu::Auth::Identity.new(id, nil, ["maintainer"]) }
+
+  it "lets another maintainer than the proposer approve, and nobody else" do
+    Potluck::TrainingRunPolicy.new(maintainer.call("2"), record).approve?.should be_true
+    Potluck::TrainingRunPolicy.new(maintainer.call("1"), record).approve?.should be_false
     Potluck::TrainingRunPolicy.new(Azu::Auth::Identity.new("2"), record).approve?.should be_false
-    Potluck::TrainingRunPolicy.new(Azu::Auth::Agent.new("1"), record).approve?.should be_false
   end
 
-  it "lets the owner judge, and nobody else" do
-    record = TrainingRun.new(slug: "slug", title: "title", goal: "goal", model_name: "model_name", model_licence: "model_licence", data_name: "data_name", data_licence: "data_licence", job: "job", test_commitment: "test_commitment", proposer_id: 1_i64, status: "status", round: 1, rounds: 1, shards: 1, adapter: "adapter")
-    Potluck::TrainingRunPolicy.new(Azu::Auth::Identity.new("1"), record).judge?.should be_true
-    Potluck::TrainingRunPolicy.new(Azu::Auth::Identity.new("2"), record).judge?.should be_false
-    Potluck::TrainingRunPolicy.new(Azu::Auth::Agent.new("1"), record).judge?.should be_false
+  it "lets no agent decide, not even one that acts for a maintainer" do
+    agent = Azu::Auth::Agent.new("agent-1", nil, ["maintainer"], delegator: maintainer.call("2"))
+    policy = Potluck::TrainingRunPolicy.new(agent, record)
+    {policy.approve?, policy.moderate?, policy.release?}.should eq({false, false, false})
   end
 
-  it "lets the owner release, and nobody else" do
-    record = TrainingRun.new(slug: "slug", title: "title", goal: "goal", model_name: "model_name", model_licence: "model_licence", data_name: "data_name", data_licence: "data_licence", job: "job", test_commitment: "test_commitment", proposer_id: 1_i64, status: "status", round: 1, rounds: 1, shards: 1, adapter: "adapter")
-    Potluck::TrainingRunPolicy.new(Azu::Auth::Identity.new("1"), record).release?.should be_true
-    Potluck::TrainingRunPolicy.new(Azu::Auth::Identity.new("2"), record).release?.should be_false
-    Potluck::TrainingRunPolicy.new(Azu::Auth::Agent.new("1"), record).release?.should be_false
+  it "lets maintainers moderate and release" do
+    policy = Potluck::TrainingRunPolicy.new(maintainer.call("1"), record)
+    {policy.moderate?, policy.release?}.should eq({true, true})
+    other = Potluck::TrainingRunPolicy.new(Azu::Auth::Identity.new("1"), record)
+    {other.moderate?, other.release?}.should eq({false, false})
   end
 end

@@ -4,6 +4,7 @@ module Potluck
     include Azu::Endpoint(Blobs::ShowRequest, Azu::Response::Stream)
 
     get "/blobs/:sha256"
+    public!
     description "A file of a training run, by its SHA-256."
 
     def call : Azu::Response::Stream
