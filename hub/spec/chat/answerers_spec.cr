@@ -151,6 +151,21 @@ describe Potluck::Answerers do
     Answerers.pick("small", [agent.id!]).should be_nil
   end
 
+  it "gives instructions only to a model whose conversations have a place for them" do
+    model = released
+    fake = Azu::AI.fake { "ok" }
+    forms = {"{{ message.content }}" => false, "{% if message.role == 'system' %}" => true}
+    forms.each do |form, wanted|
+      run = TrainingRun.find!(model.training_run_id)
+      job = JSON.parse(run.job).as_h
+      job["base"] = JSON.parse({"chat_template.jinja" => World.file(form), "tokenizer_config.json" => World.file("system")}.to_json)
+      run.job = job.to_json
+      run.save!
+      ask(World.user)
+      fake.requests.last.system.nil?.should eq(!wanted)
+    end
+  end
+
   it "asks another computer when one fails, then the hub's own server" do
     released
     2.times { |number| computer("ab"[number]) }
