@@ -9,6 +9,26 @@ Everybody trains a small add-on to an open model (LoRA), not the model itself, s
 3. It trains from the round's starting point with the seed of its piece, signs the result and hands it in.
 4. When all pieces are in, or the round's time is over, a maintainer's judge takes them.
 
+## How much memory it takes
+
+Most models are stored with 16 bits a number. The usual way turns all of it into 32 bits. When that might not fit, `potluck` keeps
+the large layers as they are, turns each into 32 bits only while it is used, and works out again what it did not keep. If the
+memory runs out all the same, it starts the piece again this way. `potluck join --less-memory` always does.
+
+**The result is the same to the last bit**, so a run needs no setting for it, and work done one way can be checked the other way.
+Measured with SmolLM2-135M on a processor, 4 texts of 256 tokens at a time:
+
+| | The usual way | Less memory |
+|---|---|---|
+| Memory for training | 3.1 GB | 1.4 GB |
+| Time for a step | 5.6 s | 7.6 s |
+| Memory for judging | 5.6 GB before, now no more than for training | 1.4 GB |
+
+Not measured: graphics cards, and larger models. A model stored with 32 bits a number saves less, because its layers stay as large.
+
+Working with 16 bits throughout would be faster on new computers. But the result differs, and a processor that does not know such
+numbers took 17 times as long as with 32 bits (49 s a step, not 2.8 s). So `potluck` does not do it.
+
 ## What the judge refuses
 
 | Reason | When |

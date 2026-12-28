@@ -64,7 +64,7 @@ def join(arguments) -> None:
 
     _can_lock_in(arguments)
     hub, home, blobs = _hub(arguments)
-    limits = Limits(arguments.threads, arguments.gpu_share, arguments.on_battery, not arguments.without_sandbox)
+    limits = Limits(arguments.threads, arguments.gpu_share, arguments.on_battery, not arguments.without_sandbox, arguments.less_memory)
     worker = Worker(hub, home.key(hub.token), blobs, limits, say)
     if not limits.sandbox:
         say("Warning: the training is not locked in. It could reach your files if someone found a way to abuse it")
@@ -244,6 +244,7 @@ def main(arguments: list[str] | None = None) -> int:
     one.add_argument("--run", help="only work on this run")
     one.add_argument("--threads", type=int, default=0, help="processor threads to use")
     one.add_argument("--gpu-share", type=float, default=0.8, help="part of the graphics memory to use, up to 1")
+    one.add_argument("--less-memory", action="store_true", help="always train in the slower way that needs less memory")
     one.add_argument("--on-battery", action="store_true", help="also work without mains power")
     one.add_argument("--once", action="store_true", help="do one piece of work and stop")
     one.add_argument("--rest", type=float, default=15, help=argparse.SUPPRESS)

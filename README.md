@@ -108,7 +108,7 @@ potluck example real-run --slug real-run --base ./SmolLM2-135M-Instruct --licenc
 
 | Command | What it does |
 |---|---|
-| `potluck join HUB` | Shares this computer. Ctrl+C stops everything. Every command remembers the hub, so name it once |
+| `potluck join HUB` | Shares this computer. Ctrl+C stops everything. Every command remembers the hub, so name it once. With little memory it takes a slower way by itself |
 | `potluck answer HUB` | Lets this computer answer chats, once a maintainer approved it |
 | `potluck verify PAGE` | Checks a public run: record, signatures, merges, hidden test, and the file that chats are answered with. `--audits 3` repeats the training of three pieces |
 | `potluck export PAGE FOLDER` | Writes the trained model as an ordinary model folder |

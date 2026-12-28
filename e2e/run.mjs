@@ -141,7 +141,7 @@ try {
   const visitor = await person("visitor");
   await visitor.goto(`${HUB}/training/${slug}`);
   cli("ana", ["judge", HUB, "--rest", "0.5", "--audits", "0.3"], judge);
-  const workers = trainers.map((token, at) => cli(["ben", "cleo", "dev"][at], ["join", HUB, "--threads", "1", "--rest", "0.5"], token));
+  const workers = trainers.map((token, at) => cli(["ben", "cleo", "dev"][at], ["join", HUB, "--threads", "1", "--rest", "0.5", ...(at === 1 ? ["--less-memory"] : [])], token));
   await allow(dev, workers[2]);
   say("Dev connected a computer without copying a token");
   await until("the first merge", async () => (await visitor.getByText("Round 2 of 3").count()) > 0);

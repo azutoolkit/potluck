@@ -5,15 +5,17 @@ from __future__ import annotations
 import json
 import math
 import random
+import shutil
 from pathlib import Path
 
 import torch
 from peft import LoraConfig, get_peft_model, get_peft_model_state_dict, set_peft_model_state_dict
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from . import memory
 from .job import Job
 from .record import sha256
-from .store import Blobs
+from .store import BlobError, Blobs, hash_of
 from .tensors import Tensors
 
 
@@ -36,8 +38,11 @@ def unpack_base(job: Job, blobs: Blobs, folder: Path) -> Path:
     target.mkdir(parents=True, exist_ok=True)
     for name, sha in job.base.items():
         path = target / name
-        if not path.exists() or sha256(path.read_bytes()) != sha:
-            path.write_bytes(blobs.get(sha))
+        if not path.exists() or hash_of(path) != sha:
+            shutil.copyfile(blobs.path(sha), path)  # in pieces: such a file can be larger than the memory
+            if hash_of(path) != sha:
+                path.unlink()
+                raise BlobError(f"{sha[:12]} is not the file it should be")
     unknown = {path.name for path in target.iterdir()} - set(job.base)
     if unknown:
         raise ValueError(f"the model's folder holds files the job does not name: {sorted(unknown)}")
@@ -45,7 +50,10 @@ def unpack_base(job: Job, blobs: Blobs, folder: Path) -> Path:
 
 
 class Engine:
-    def __init__(self, job: Job, base: Path, texts: list[str], on: str | None = None):
+    def __init__(
+        self, job: Job, base: Path, texts: list[str], on: str | None = None, less_memory: bool | None = None, gpu_share: float = 1.0
+    ):
+        """*less_memory* is slower and gives the same result. None: only when the usual way might not fit."""
         if texts and len(texts) != job.examples:
             raise ValueError(f"the job says {job.examples} examples, the data has {len(texts)}")
         self.job = job
@@ -53,7 +61,16 @@ class Engine:
         self.on = on or device()
         # Never code from the model's folder, never a pickle.
         self.tokenizer = AutoTokenizer.from_pretrained(base, trust_remote_code=False)
-        model = AutoModelForCausalLM.from_pretrained(base, trust_remote_code=False, use_safetensors=True, dtype=torch.float32)
+        if less_memory is None:
+            left = memory.free(self.on, gpu_share)
+            less_memory = left is not None and memory.needed(base, job.batch, job.length) > left * 0.8
+        self.less_memory = less_memory
+        small = memory.stored_as(base) if less_memory else None
+        model = AutoModelForCausalLM.from_pretrained(base, trust_remote_code=False, use_safetensors=True, dtype=small or torch.float32)
+        if small:
+            memory.keep_small(model)
+        if less_memory:
+            memory.work_out_again(model)
         torch.manual_seed(job.seed)
         config = LoraConfig(
             r=job.rank,
@@ -107,8 +124,9 @@ class Engine:
         self.use(adapter)
         self.model.eval()
         total, count = 0.0, 0
-        for at in range(0, len(texts), 32):
-            batch = self._batch(texts[at : at + 32])
+        many = self.job.batch  # what was enough for training is enough here
+        for at in range(0, len(texts), many):
+            batch = self._batch(texts[at : at + many])
             tokens = int((batch["labels"][:, 1:] != -100).sum())
             total += float(self.model(**batch).loss) * tokens
             count += tokens
@@ -118,6 +136,7 @@ class Engine:
     def export(self, adapter: Tensors, folder: Path) -> None:
         """The base model with the adapter merged into it, as an ordinary model folder."""
         self.use(adapter)
+        self.model.float()
         merged = self.model.merge_and_unload()
         merged.save_pretrained(folder, safe_serialization=True)
         self.tokenizer.save_pretrained(folder)
