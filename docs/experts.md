@@ -62,4 +62,23 @@ python trainer/experiments/experts.py FOLDER report
 
 ## Results
 
-Not run yet.
+The second run is not finished yet.
+
+### The first run was thrown away
+
+It ended on 28 December 2026 and measured a fault in the script, not experts. For speed the script trains in half precision, and
+PyTorch kept the converted weights of the add-on for a whole round. So no step saw what the steps before it had done, and the
+weights ran off in one direction. Every trained model was far worse than the untrained one:
+
+| Loss for each character | Maths | Databases | Science | General |
+|---|---|---|---|---|
+| Untrained | 0.489 | 0.304 | 0.988 | 0.624 |
+| One add-on, mean of three seeds | 5.376 | 3.787 | 3.089 | 3.310 |
+| The right expert, mean of three seeds | 1.461 | 1.283 | 1.627 | 1.373 |
+
+By the rule this was "experts do not help": 2.454 better on average, but the seeds differed by 2.594. It says nothing either way,
+because nothing was learned. On 24 steps of the maths examples, the loss went from 2.32 to 2.25 with the fault, from 1.95 to 1.16
+without it, and from 1.92 to 1.16 in full precision. Potluck's own training does not use half precision and never had this fault.
+
+The fault was corrected, and the script now stops when an add-on does not learn. The rule, the data, the seeds, the questions and
+the settings are the same as before.

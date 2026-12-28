@@ -198,8 +198,10 @@ def engine(folder: Path, lines: list[str], steps: int, seed: int) -> Engine:
 
 
 def quick():
-    """Half precision, which this processor is about twice as fast with. The add-ons themselves stay in full precision."""
-    return torch.autocast("cpu", dtype=torch.bfloat16)
+    """Half precision, which this processor is about twice as fast with. The add-ons themselves stay in full precision.
+
+    Without the cache: it keeps the converted weights until the block ends, and training would go on with the ones from before."""
+    return torch.autocast("cpu", dtype=torch.bfloat16, cache_enabled=False)
 
 
 def train(folder: Path, name: str, lines: list[str], steps: int, seed: int) -> None:
@@ -212,11 +214,11 @@ def train(folder: Path, name: str, lines: list[str], steps: int, seed: int) -> N
     with quick():
         for round_ in range(1, ROUNDS + 1):
             state = one.train(state, round_, 0, lambda step, loss: seen.append(loss))
+    first, last = statistics.mean(seen[:10]), statistics.mean(seen[-10:])
+    print(f"{name} {seed}: {steps} steps, loss {first:.3f} to {last:.3f}, {time.monotonic() - began:.0f} s", flush=True)
+    if last >= first:
+        raise SystemExit("this add-on learned nothing, so there is nothing to compare")
     path.write_bytes(dump(state))
-    print(
-        f"{name} {seed}: {steps} steps, loss {seen[0]:.3f} to {statistics.mean(seen[-10:]):.3f}, {time.monotonic() - began:.0f} s",
-        flush=True,
-    )
 
 
 @torch.no_grad()
