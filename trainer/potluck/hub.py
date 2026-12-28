@@ -102,7 +102,10 @@ def _reason(status: int, data: bytes) -> str:
         said = json.loads(data)
         text = next(said[key] for key in ("title", "Title", "detail", "Detail") if said.get(key))
     except (ValueError, StopIteration, AttributeError):
-        text = {401: "the hub does not know this token", 404: "the hub does not have that"}.get(status, "the hub refused")
+        text = {
+            401: "the hub does not know this token. Start again with --new-token to connect this computer anew",
+            404: "the hub does not have that",
+        }.get(status, "the hub refused")
     return f"{text} ({status})"
 
 

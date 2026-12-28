@@ -10,8 +10,10 @@ WORKDIR /app
 COPY shard.yml shard.lock* ./
 RUN shards install
 COPY . .
-RUN mkdir -p bin && crystal build --release --no-debug src/server.cr -o bin/hub \
- && for program in worker migrate maintainer; do crystal build --release --no-debug src/$program.cr -o bin/$program; done
+# `--build-arg MODE=` builds in some minutes what takes a quarter of an hour with --release. compose.yml uses it to try things out.
+ARG MODE="--release --no-debug"
+RUN mkdir -p bin && crystal build $MODE src/server.cr -o bin/hub \
+ && for program in worker migrate maintainer; do crystal build $MODE src/$program.cr -o bin/$program; done
 
 # Runtime stage: only the shared libraries the binary links against.
 FROM ubuntu:26.04
@@ -23,6 +25,7 @@ WORKDIR /app
 COPY --from=build /app/bin/ ./
 COPY --from=build /app/public ./public
 COPY --from=build /app/config ./config
+COPY start.sh ./
 # Files of training runs. Mount a volume here, or they are gone with the container.
 RUN mkdir -p storage/blobs && chown -R app storage
 VOLUME /app/storage

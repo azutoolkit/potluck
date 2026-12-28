@@ -10,6 +10,12 @@ from potluck.local import Contributor, LocalRun
 from potluck.store import Blobs
 
 
+def shared_story(rng: random.Random) -> str:
+    """Like `tiny.potluck_story`, without naming the food twice. A model learns to repeat it all at once, and in which round is
+    chance, for one computer as for four. That would compare luck: docs/training.md has the numbers."""
+    return f"user: what did {rng.choice(tiny.NAMES)} bring to the {rng.choice(tiny.PLACES)}? bot: {rng.choice(tiny.FOODS)}, and we share."
+
+
 @pytest.fixture(scope="session")
 def world(tmp_path_factory):
     """A tiny base model, training data and a hidden test."""
@@ -18,8 +24,8 @@ def world(tmp_path_factory):
     base = tiny.make_base(folder / "base")
     blobs = Blobs(folder / "blobs")
     rng = random.Random(5)
-    texts = tiny.distinct(tiny.potluck_story, 320, rng)
-    hidden = tiny.jsonl(tiny.distinct(tiny.potluck_story, 40, rng, set(texts)))
+    texts = tiny.distinct(shared_story, 320, rng)
+    hidden = tiny.jsonl(tiny.distinct(shared_story, 40, rng, set(texts)))
     files = {path.name: blobs.put(path.read_bytes()) for path in base.iterdir()}
     data = blobs.put(tiny.jsonl(texts))
 

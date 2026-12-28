@@ -3,10 +3,14 @@ module Potluck
   class SignInFirst
     include HTTP::Handler
 
+    # Links that are opened to do one thing. After signing in, the person comes back to them.
+    COME_BACK = /\A\/(connect|connect\/[A-Za-z-]{8,9}|invite\/[A-Za-z0-9_-]{43})\z/
+
     def call(context : HTTP::Server::Context)
       request = context.request
       page = request.method == "GET" && AgentAccess::PATHS.none? { |path| request.path.starts_with?(path) }
       if page && !Azu.current_config.router.public_route?(context) && context.principal?.nil? && SignedIn.principal.nil?
+        Session.session.current_session.wanted = request.path if request.path.matches?(COME_BACK)
         context.response.status = HTTP::Status::SEE_OTHER
         context.response.headers["Location"] = "/login"
         return

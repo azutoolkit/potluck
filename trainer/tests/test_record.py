@@ -127,3 +127,26 @@ def test_a_float_has_no_place_in_a_record():
         canonical({"loss": 0.1})
     with pytest.raises(RecordError):
         canonical({"many": 2**60})
+
+
+def test_a_judge_skips_runs_whose_test_is_elsewhere(tmp_path):
+    from potluck.home import Home
+    from potluck.store import Blobs
+    from potluck.validator import Validator
+
+    class Asked:
+        runs = ["theirs", "also-theirs"]
+
+        def call(self, method, path, body):
+            left = [run for run in self.runs if run not in body["skip"].split(",")]
+            return {"waiting": True, "run": left[0], "state": "judging"} if left else {"waiting": False}
+
+    said, home = [], Home("https://hub.example", tmp_path)
+    judge = Validator(Asked(), home, Blobs(home.blobs_folder), 0.1, said.append)
+    assert [judge.once() for _ in range(4)] == [True, True, False, False]
+    assert len(said) == 2
+    assert "theirs: skipped" in said[0]
+    home.keep_secret("theirs", "salt", b"")
+    with pytest.raises(ValueError, match="needs a text"):  # the file was brought here: it is read, and this one is empty
+        judge.once()
+    assert judge.not_here == {"also-theirs"}

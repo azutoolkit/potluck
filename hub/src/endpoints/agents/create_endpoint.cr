@@ -1,4 +1,5 @@
 require "./agent_pages"
+require "../../services/connections"
 
 module Potluck
   # Creates an agent and shows its token, once. It answers with the page instead of a redirect, so that the token is
@@ -7,16 +8,13 @@ module Potluck
     include Azu::Endpoint(Agents::CreateRequest, HtmlPage)
     include Agents::Pages
 
-    # How many agents one person can have at a time.
-    MOST = 20
-
     post "/account/agents"
     humans_only!
 
     def call : HtmlPage
       user = current_user || return sign_in_first
-      if Computers.of(user).size >= MOST
-        raise Azu::Response::Error.new("You have #{MOST} computers", HTTP::Status::CONFLICT, ["Revoke one you no longer use first"])
+      if Computers.of(user).size >= Connections::MOST
+        raise Azu::Response::Error.new("You have #{Connections::MOST} computers", HTTP::Status::CONFLICT, ["Revoke one you no longer use first"])
       end
 
       raise Azu::Response::Forbidden.new if ::Agent::MAINTAINERS.includes?(create_request.kind) && !user.maintainer?

@@ -32,6 +32,11 @@ module Potluck
 
   struct Judging::NextRequest
     include Azu::Request
+
+    @[Azu::Doc("Runs whose hidden test is not on this judge's computer, with commas between them")]
+    getter skip : String = ""
+
+    validate skip, size: 0..10_000
   end
 
   struct Judging::CloseRequest

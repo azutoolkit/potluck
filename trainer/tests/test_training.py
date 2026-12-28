@@ -4,14 +4,13 @@ from potluck.verify import verify
 
 
 def test_together_is_as_good_as_alone(world, honest):
-    """Four computers for half as long (so with twice the work in total) come within 5% of one computer. With the same
-    work in total they stay behind: averaging costs something. docs/training.md has the numbers."""
+    """Four computers for half as long (so with twice the work in total) come within 5% of one computer, from the second round
+    on. In the first they are behind: averaging costs something. docs/training.md has the numbers."""
     alone, together = world.run(shards=1, steps=80), world.run(shards=4, steps=40)
-    for number in range(1, 9):
-        one = alone.round(number, honest)
-        four = together.round(number, honest)
-    assert one.after_e6 < 700_000  # it began near 2, and what cannot be guessed (who, where, what) costs about 0.6
-    assert four.after_e6 <= one.after_e6 * 1.05
+    one = [alone.round(number, honest).after_e6 for number in range(1, 9)]
+    four = [together.round(number, honest).after_e6 for number in range(1, 9)]
+    assert one[-1] < 600_000, one  # it began near 2, and what cannot be guessed (who, where, what) costs about 0.57
+    assert all(b <= a * 1.05 for a, b in zip(one[1:], four[1:], strict=True)), (one, four)  # the first round is behind
 
     together.finish()
     lines = []

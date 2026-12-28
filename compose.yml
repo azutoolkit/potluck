@@ -1,0 +1,71 @@
+# A whole hub on this computer, to try it or to work on it:
+#
+#   docker compose up --build -d
+#   docker compose exec hub ./start.sh ./maintainer invite     (once for each of two maintainers)
+#   docker compose run --rm maintain                           (allow it in the browser; Ctrl+C stops it)
+#   docker compose run --rm maintain example first-run --propose http://localhost:4000
+#
+# It is for development: chats are not checked for safety, and it can be reached from this computer only.
+services:
+  # Only holds the network that the hub and `maintain` share, so that `maintain` keeps it when the hub is restarted or built again.
+  network:
+    image: redis:7 # any small image would do, and this one is here anyway
+    command: ["sleep", "infinity"]
+    init: true
+    ports: ["127.0.0.1:4000:4000"]
+    restart: unless-stopped
+
+  hub: &hub
+    image: potluck-hub
+    build:
+      context: hub
+      args:
+        MODE: "" # faster to build, slower to run
+    command: ["./start.sh", "./hub"]
+    environment: &settings
+      CRYSTAL_ENV: development
+      STARTED_WITH: compose # the maintainers' page shows the commands that fit
+      DATABASE_URL: postgres://postgres:potluck@postgres:5432/hub
+      REDIS_URL: redis://redis:6379
+      AI_PROVIDER: custom
+      AI_MODEL: auto
+      AI_URL: http://127.0.0.1:9337/v1 # `maintain` is in the same network
+      MESH_URL: http://127.0.0.1:9338/v1
+    network_mode: "service:network"
+    volumes: ["hub:/app/storage"]
+    depends_on: &stores
+      network: { condition: service_started }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    <<: *hub
+    command: ["./start.sh", "./worker", "--worker"]
+    healthcheck: { disable: true }
+    depends_on:
+      <<: *stores
+      hub: { condition: service_healthy }
+
+  # Judges, connects the computers that answer, and answers chats itself.
+  maintain:
+    profiles: [maintain]
+    build: trainer
+    command: ["maintain", "http://localhost:4000"]
+    network_mode: "service:network"
+    volumes: ["potluck:/home/app/.potluck"]
+    depends_on:
+      hub: { condition: service_healthy }
+
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: potluck, POSTGRES_DB: hub }
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d hub"], interval: 2s, retries: 30 }
+
+  redis:
+    image: redis:7
+    volumes: ["redis:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s, retries: 30 }
+
+volumes: { hub: {}, postgres: {}, redis: {}, potluck: {} }

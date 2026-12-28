@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import getpass
 import json
 import os
 import random
@@ -23,26 +22,47 @@ def say(line: str) -> None:
     print(line, flush=True)
 
 
-def _hub(arguments):
-    from .home import Home
+def _address(arguments) -> str:
+    """The hub that was named, or the one this computer was connected with last."""
+    from .home import last_hub
+
+    address = arguments.hub or last_hub()
+    if not address:
+        raise ValueError("which hub? Name its address once, for example: potluck join https://hub.example")
+    return address
+
+
+def _hub(arguments, kinds: list[str] | None = None):
+    from .connect import connect
+    from .home import Home, remember_hub
     from .hub import Hub
     from .store import Blobs
 
-    hub = Hub(arguments.hub)
+    hub = Hub(_address(arguments))
     home = Home(hub.address)
-    kind = {"propose": "judge"}.get(arguments.command, arguments.command)
-    kept = home.read(f"token-{kind}")
-    token = os.environ.get("POTLUCK_TOKEN") or (kept.decode() if kept and not arguments.new_token else None)
+    kinds = kinds or [{"propose": "judge", "example": "judge", "join": "train"}.get(arguments.command, arguments.command)]
+    token = os.environ.get("POTLUCK_TOKEN")
     if not token:
-        token = getpass.getpass("Token (from Help train on the hub): ").strip()
-        home.write(f"token-{kind}", token.encode())
+        if arguments.new_token or not all(home.read(f"token-{kind}") for kind in kinds):
+            connect(hub, home, kinds, say)
+        remember_hub(hub.address)
+        token = home.read(f"token-{kinds[0]}").decode()
     hub.token = token
     return hub, home, Blobs(home.blobs_folder)
+
+
+def _can_lock_in(arguments) -> None:
+    """Said before anybody signs in for nothing."""
+    from . import sandbox
+
+    if not arguments.without_sandbox and (problem := sandbox.available()):
+        raise sandbox.NoSandbox(problem)
 
 
 def join(arguments) -> None:
     from .worker import Limits, Worker
 
+    _can_lock_in(arguments)
     hub, home, blobs = _hub(arguments)
     limits = Limits(arguments.threads, arguments.gpu_share, arguments.on_battery, not arguments.without_sandbox)
     worker = Worker(hub, home.key(hub.token), blobs, limits, say)
@@ -59,6 +79,7 @@ def join(arguments) -> None:
 def answer(arguments) -> None:
     from .mesh import Answerer
 
+    _can_lock_in(arguments)
     hub, home, blobs = _hub(arguments)
     say(f"This computer answers chats of {hub.address} once a maintainer approved it. Press Ctrl+C to stop at any time")
     Answerer(hub, home, blobs, say, arguments.memory, not arguments.without_sandbox).forever()
@@ -77,6 +98,40 @@ def judge(arguments) -> None:
     hub, home, blobs = _hub(arguments)
     say(f"Judging for {hub.address}. Press Ctrl+C to stop")
     Validator(hub, home, blobs, arguments.audits, say).forever(arguments.rest)
+
+
+def maintain(arguments) -> None:
+    """All that a hub needs beside it, in one terminal: each part is a process of its own."""
+    import signal
+    import subprocess
+    import time
+
+    hub, _, _ = _hub(arguments, ["judge", "mesh"])
+    parts = {"judge": ["judge"], "mesh": ["mesh"], "serve": ["serve"]}
+    for name in arguments.without:
+        parts.pop(name)
+    say(f"Working for {hub.address}: {', '.join(parts)}. Press Ctrl+C to stop")
+    command = [sys.executable, "-m", "potluck.cli"]
+
+    def stop(*_) -> None:
+        raise KeyboardInterrupt
+
+    # Closing the terminal or stopping a container ends the parts as well.
+    for how in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(how, stop)
+    # Away from the terminal's Ctrl+C, which would reach them a second time while they tidy up: it is passed on below.
+    running = {name: subprocess.Popen([*command, *words, hub.address], start_new_session=True) for name, words in parts.items()}  # noqa: S603
+    try:
+        while all(child.poll() is None for child in running.values()):
+            time.sleep(0.5)
+        ended = next(name for name, child in running.items() if child.poll() is not None)
+        raise ValueError(f"{ended} ended, so everything was stopped. Its last words are above")
+    finally:
+        for child in running.values():
+            if child.poll() is None:
+                child.send_signal(signal.SIGINT)
+        for child in running.values():
+            child.wait()
 
 
 def propose(arguments) -> None:
@@ -105,7 +160,7 @@ def serve(arguments) -> None:
     from .store import Blobs
 
     with tempfile.TemporaryDirectory() as folder:
-        server = start(Hub(arguments.hub), Blobs(folder), arguments.port, say)
+        server = start(Hub(_address(arguments)), Blobs(folder), arguments.port, say)
         say(f"Answering at http://127.0.0.1:{server.server_port}/v1")
         server.serve_forever()
 
@@ -127,6 +182,9 @@ def export(arguments) -> None:
 def example(arguments) -> None:
     from . import tiny
 
+    if arguments.propose:
+        arguments.hub, arguments.new_token = arguments.propose, False
+        propose_to = _hub(arguments)
     folder = Path(arguments.folder)
     folder.mkdir(parents=True)
     base = Path(arguments.base) if arguments.base else None
@@ -162,7 +220,12 @@ def example(arguments) -> None:
         },
     }
     (folder / "run.json").write_text(json.dumps(run, indent=2) + "\n")
-    say(f"An example run is in {folder}. Send it with: potluck propose HUB {folder}")
+    if arguments.propose:
+        from .validator import propose as send
+
+        send(*propose_to, folder, say)
+    else:
+        say(f"An example run is in {folder}. Send it with: potluck propose HUB {folder}")
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -173,8 +236,8 @@ def main(arguments: list[str] | None = None) -> int:
         one = commands.add_parser(name, help=text, description=text)
         one.set_defaults(does=does)
         if hub:
-            one.add_argument("hub", help="the hub's address")
-            one.add_argument("--new-token", action="store_true", help="ask for the token again")
+            one.add_argument("hub", nargs="?", help="the hub's address. Without it, the one you used last")
+            one.add_argument("--new-token", action="store_true", help="connect this computer again")
         return one
 
     one = command("join", join, "share this computer for training", hub=True)
@@ -204,12 +267,15 @@ def main(arguments: list[str] | None = None) -> int:
     one.add_argument("folder")
 
     one = command("serve", serve, "answer chats with the hub's released models, on this computer only")
-    one.add_argument("hub")
+    one.add_argument("hub", nargs="?")
     one.add_argument("--port", type=int, default=9337)
 
     one = command("judge", judge, "maintainers: judge and merge rounds", hub=True)
     one.add_argument("--audits", type=float, default=0.1, help="share of the work to repeat")
     one.add_argument("--rest", type=float, default=5, help=argparse.SUPPRESS)
+
+    one = command("maintain", maintain, "maintainers: judge, mesh and serve at once, beside the hub", hub=True)
+    one.add_argument("--without", action="append", default=[], choices=["judge", "mesh", "serve"], help="leave one of them out")
 
     one = command("propose", propose, "maintainers: propose a run", hub=True)
     one.add_argument("folder", help="with run.json, data.jsonl, test.jsonl and base/")
@@ -217,6 +283,7 @@ def main(arguments: list[str] | None = None) -> int:
     one = command("example", example, "make a tiny run to try everything out")
     one.add_argument("folder")
     one.add_argument("--slug", default="first-potluck")
+    one.add_argument("--propose", metavar="HUB", help="maintainers: propose it to this hub right away")
     one.add_argument("--rounds", type=int, default=3)
     one.add_argument("--base", help="a folder with a real model of the Llama kind, instead of a tiny one made here")
     one.add_argument("--licence", default="see the model's page", help="the licence of that model")

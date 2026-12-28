@@ -42,6 +42,7 @@ def propose(hub: Hub, home: Home, blobs: Blobs, folder: Path, say: Say) -> str:
     body |= {"job": json.dumps(job.dump()), "adapter": adapter, "test_commitment": commitment(salt, sha256(test))}
     hub.call("POST", "/agent/judging/runs", body)
     say(f"Proposed {run['slug']}. It begins when another maintainer approves it")
+    say("Its hidden test is only on this computer, so `potluck judge` or `potluck maintain` has to run here")
     return run["slug"]
 
 
@@ -49,17 +50,24 @@ class Validator:
     def __init__(self, hub: Hub, home: Home, blobs: Blobs, audits: float, say: Say):
         self.hub, self.home, self.blobs, self.audits, self.say = hub, home, blobs, audits, say
         self.engines: dict[str, Engine] = {}
+        self.not_here: set[str] = set()
         self.place = tempfile.TemporaryDirectory(prefix="potluck-judge-")
         self.chance = random.SystemRandom()
 
     def once(self) -> bool:
-        due = self.hub.call("POST", "/agent/judging/next", {})
+        self.not_here = {run for run in self.not_here if not self.home.secret(run)}
+        due = self.hub.call("POST", "/agent/judging/next", {"skip": ",".join(sorted(self.not_here))})
         if not due["waiting"]:
             return False
         run = due["run"]
         secret = self.home.secret(run)
         if not secret:
-            raise RuntimeError(f"the hidden test of {run} is not on this computer")
+            # Another maintainer's run, for the judge on their computer. It must not hold up the others.
+            if run in self.not_here:
+                return False
+            self.not_here.add(run)
+            self.say(f"{run}: skipped, because its hidden test is only on the computer it was proposed from. Start `potluck judge` there")
+            return True
         if due["state"] == "finishing":
             test = self.blobs.put(secret["test"].encode())
             self.hub.upload(test, self.blobs.path(test))

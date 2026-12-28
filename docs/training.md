@@ -42,14 +42,23 @@ test on a tiny model. **Measure it again before the first run with a real one.**
 
 ## Is it as good as one computer?
 
-Loss on the hidden test after 8 rounds with the tiny model. Lower is better; it begins above 6.
+Loss on the hidden test with the tiny model, the mean of four runs with different seeds. Lower is better. About 0.57 is the
+best possible here, because who brought what cannot be guessed.
 
-| | Data 1 | Data 2 |
-|---|---|---|
-| One computer, 80 steps a round | 0.170 | 0.172 |
-| Four computers, 20 steps each (the same work in all) | 0.194 | 0.197 |
-| Four computers, 40 steps each (twice the work in all) | 0.172 | 0.174 |
+| | Round 1 | Round 2 | Round 3 | Round 8 |
+|---|---|---|---|---|
+| One computer, 80 steps a round | 0.577 | 0.575 | 0.574 | 0.575 |
+| Four computers, 20 steps each (the same work in all) | 0.828 | 0.616 | 0.579 | 0.573 |
+| Four computers, 40 steps each (twice the work in all) | 0.620 | 0.577 | 0.574 | 0.574 |
+| One computer, 20 steps a round (a quarter of the work) | 0.837 | 0.628 | 0.582 | 0.575 |
 
-For the same amount of work, sharing it among four was about 14% worse. With twice the work, four were about 1% behind, in
-half the steps for each. So sharing costs work, and gives time and people who could not do it alone. How large the cost is
-for a real model is not known yet.
+For the same amount of work, sharing it among four is far behind at first and catches up by the third round. Four computers
+with 20 steps each are only a little ahead of one computer with 20 steps, so on this small task three of the four add little.
+With twice the work, four are about 7% behind after the first round and level from the second. So sharing costs work, and gives
+time and people who could not do it alone. How large the cost is for a real model is not known yet.
+
+**Some things are learned all at once, and when is chance.** In the stories of the example run the answer names the food twice.
+On some machines the model suddenly learned to repeat it, and the loss fell from 0.64 to 0.59 within a few rounds. One computer
+got there in round 5 or 12, four in round 8 or not within 20. On other machines nobody did in 16 rounds, with any of six seeds.
+Two runs that differ by this say nothing about sharing, so the comparison above uses stories without it. Whether sharing
+makes such steps come later is an open question.

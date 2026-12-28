@@ -1,0 +1,11 @@
+{% extends "app_layout.jinja" %}
+{% block title %}Connect a computer · Potluck{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-md px-4 py-8 sm:px-6 sm:py-20">
+  <form action="/connect" method="get" class="card-box space-y-5 p-6">
+    <h1 class="text-lg font-bold tracking-tight">Connect a computer</h1>
+    <label class="block"><span class="text-sm font-medium">The code your terminal shows</span><input class="input mt-1 w-full font-mono uppercase" name="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" required></label>
+    <button class="btn btn-primary w-full" type="submit">Go on</button>
+  </form>
+</div>
+{% endblock %}

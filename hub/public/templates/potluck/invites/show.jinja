@@ -1,0 +1,17 @@
+{% extends "app_layout.jinja" %}
+{% block title %}Become a maintainer · Potluck{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-lg px-4 py-8 sm:px-6 sm:py-16">
+  {% if maintainer %}
+  <section class="card-box space-y-3 p-6"><h1 class="text-lg font-bold tracking-tight">You are a maintainer already</h1><p class="text-sm">Leave this invitation for the other person: many decisions need two people.</p><p><a class="btn btn-primary" href="/maintainer">To the maintainer desk</a></p></section>
+  {% elif not known %}
+  <section class="card-box space-y-3 p-6"><h1 class="text-lg font-bold tracking-tight">This invitation is over</h1><p class="text-sm">It was used already, or it is older than two days. Ask whoever runs the hub for a new one.</p></section>
+  {% else %}
+  <form action="/invite/{{ token }}" method="post" class="card-box space-y-5 p-6">{{ csrf_tag | safe }}
+    <h1 class="text-lg font-bold tracking-tight">Become a maintainer</h1>
+    <ul class="list-disc space-y-1.5 pl-5 text-sm"><li>You approve runs that others proposed, and let finished models into the chat. Both need two people.</li><li>You decide which computers may answer chats.</li><li>What you decide about a run is public for good, with your public id.</li></ul>
+    <button class="btn btn-primary w-full" type="submit">Accept, as {{ handle }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

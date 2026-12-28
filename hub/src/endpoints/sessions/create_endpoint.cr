@@ -21,7 +21,9 @@ module Potluck
       Session.session.current_session.csrf = nil # forms from before the sign-in are worth nothing after it
       Session.session.regenerate_id              # a new session id, so a planted one is worthless (session fixation)
       AzuAuthTelemetry.record("sign-in", "accepted")
-      redirect to: "/chat", status: 303
+      wanted = Session.session.current_session.wanted
+      Session.session.current_session.wanted = nil
+      redirect to: wanted || "/chat", status: 303
     rescue ex : Azu::Response::RateLimitError
       AzuAuthTelemetry.record("sign-in", "throttled")
       raise ex

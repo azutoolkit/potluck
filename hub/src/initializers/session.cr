@@ -6,6 +6,8 @@ class UserSession < Session::Base
   property user_id : Int64? = nil
   # The token of this session's forms. One for all its pages, so a second tab does not break the first.
   property csrf : String? = nil
+  # Where the person wanted to go before signing in. Only this app writes it: see `SignInFirst`.
+  property wanted : String? = nil
 
   def authenticated? : Bool
     !user_id.nil?
