@@ -1,36 +1,4 @@
-<section class="grid gap-6 lg:grid-cols-[2fr_1fr]">
-  <div class="rounded-box border border-base-300 p-5">
-    <h2 class="font-semibold">How wrong the model still is</h2>
-    <p class="text-sm text-base-content/70">Loss on the hidden test after each round. Lower is better.</p>
-    {% if run.closed == 0 %}<p class="py-12 text-center text-base-content/70">The first result comes when round 1 is judged.</p>{% else %}
-    <svg class="mt-3 w-full text-primary" viewBox="0 0 600 205" role="img" aria-label="Loss went from {{ run.first_loss }} to {{ run.last_loss }} in {{ run.closed }} rounds">
-      <path d="M40 15V175H585" fill="none" stroke="currentColor" opacity=".3"/>
-      <text x="34" y="22" text-anchor="end" font-size="12" class="fill-base-content">{{ chart.top }}</text><text x="34" y="175" text-anchor="end" font-size="12" class="fill-base-content">0</text>
-      <polyline points="{{ chart.line }}" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
-      {% for point in chart.points %}<circle cx="{{ point.x }}" cy="{{ point.y }}" r="5" fill="currentColor"><title>{% if point.round == 0 %}Start{% else %}Round {{ point.round }}{% endif %}: {{ point.loss }}{% if not point.kept %} (dropped){% endif %}</title></circle>
-      <text x="{{ point.x }}" y="196" text-anchor="middle" font-size="12" class="fill-base-content">{% if point.round == 0 %}Start{% else %}{{ point.round }}{% endif %}</text>{% endfor %}
-    </svg>
-    <p class="mt-2 text-sm">From <strong class="tabular-nums">{{ run.first_loss }}</strong> to <strong class="tabular-nums">{{ run.last_loss }}</strong>.</p>{% endif %}
-  </div>
-  <div class="rounded-box border border-base-300 p-5">
-    <h2 class="font-semibold">{% if run.status == "running" %}Round {{ run.round }} of {{ run.rounds }}{% elif run.status == "finished" %}Finished{% elif run.status == "proposed" %}Waits for approval{% else %}Stopped{% endif %}</h2>
-    <p class="mt-1 text-sm text-base-content/70">{% if run.status == "running" %}{% if run.state == "open" %}Open for work: {{ run.shards }} pieces each round.{% elif run.state == "finishing" %}The hidden test is being published.{% else %}The work is being judged.{% endif %}{% elif run.status == "finished" %}{% if model_state == "released" %}The model is in the chat.{% elif model_state == "waiting" %}Two maintainers must agree before it goes into the chat.{% elif model_state == "withdrawn" %}The model was taken out of the chat.{% else %}The model was not released.{% endif %}{% elif run.status == "proposed" %}Someone else than the person who proposed it must approve it.{% else %}The record says why.{% endif %}</p>
-    <h3 class="mt-5 text-sm font-semibold">People who helped most</h3>
-    <ol class="mt-2 space-y-1 text-sm">{% for helper in helpers %}<li class="flex justify-between gap-3"><span class="truncate">{{ helper.name }}</span><span class="tabular-nums">{{ helper.examples }} examples</span></li>{% endfor %}{% if helpers | length == 0 %}<li class="text-base-content/70">Nobody yet. Be the first.</li>{% endif %}</ol>
-  </div>
-</section>
-<section class="mt-10">
-  <h2 class="text-xl font-semibold">Contributions</h2>
-  {% if contributions | length == 0 %}<p class="mt-3 text-base-content/70">None yet.</p>{% else %}
-  <div class="mt-3 overflow-x-auto rounded-box border border-base-300" tabindex="0" role="region" aria-label="Contributions"><table class="table">
-    <thead><tr><th>Round</th><th>Who</th><th>Piece</th><th>Examples</th><th>Result</th><th>Loss</th><th>File</th></tr></thead>
-    <tbody>{% for work in contributions %}<tr>
-      <td class="tabular-nums">{{ work.round }}</td><td>{{ work.name }}</td><td class="tabular-nums">{{ work.shard + 1 }}</td><td class="tabular-nums">{{ work.examples }}</td>
-      <td><span class="font-medium {% if work.status == "rejected" %}text-error{% elif work.status == "accepted" %}text-success{% endif %}">{% if work.status == "accepted" %}Accepted{% elif work.status == "rejected" %}Refused{% else %}Waiting{% endif %}</span><span class="block text-xs text-base-content/70">{{ work.reason }}{% if work.audited %} · done again to check{% endif %}</span></td>
-      <td class="tabular-nums">{{ work.loss }}</td><td><a class="link" href="/blobs/{{ work.sha256 }}">{{ work.short }}</a><span class="block text-xs text-base-content/70">{{ work.id }}</span></td>
-    </tr>{% endfor %}</tbody></table></div>{% endif %}
-</section>
-<section class="mt-10">
-  <h2 class="text-xl font-semibold">Newest in the record</h2>
-  <ol class="mt-3 divide-y divide-base-300 rounded-box border border-base-300 text-sm">{% for entry in record %}<li class="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2"><span class="w-10 tabular-nums text-base-content/70">{{ entry.seq }}</span><span class="flex-1 font-medium">{{ entry.what }}</span><time class="tabular-nums text-base-content/70" datetime="{{ entry.at }}">{{ entry.at | replace("T", " ") | replace("Z", " UTC") }}</time><code class="text-xs text-base-content/70">{{ entry.hash }}</code></li>{% endfor %}</ol>
-</section>
+<div data-part="numbers">{% include "potluck/training/_numbers.jinja" %}</div>
+<div data-part="feed">{% include "potluck/training/_feed.jinja" %}</div>
+<div data-part="decisions">{% include "potluck/training/_decisions.jinja" %}</div>
+<div data-part="record">{% include "potluck/training/_record.jinja" %}</div>

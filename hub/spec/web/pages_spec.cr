@@ -69,6 +69,59 @@ describe "The public pages" do
   end
 end
 
+describe "The page of a run" do
+  it "shows a dropped round beside the line, and the loss the model really has" do
+    run = World.running(shards: 1, rounds: 2)
+    agent, _ = World.computer(World.user)
+    key = World::Key.new
+    first = World.work(run, agent, key, "a")
+    Potluck::Rounds.next_round
+    Potluck::Rounds.close(run.slug, 1, [World.verdict(first)], World.file("adapter 1"), 900_000_i64, 800_000_i64, true)
+    second = World.work(TrainingRun.find!(run.id!), agent, key, "b")
+    Potluck::Rounds.next_round
+    Potluck::Rounds.close(run.slug, 2, [World.verdict(second, "made_it_worse")], World.file("adapter 1"), 800_000_i64, 950_000_i64, false)
+    run = TrainingRun.find!(run.id!)
+    shown = Potluck::Views.run(run)
+    {shown[:first_loss], shown[:last_loss], shown[:change]}.should eq({"0.900", "0.800", "−0.100"})
+    points = Potluck::Views.chart(run)
+    points[:points].map(&.[:kept]).should eq([true, true, false])
+    points[:line].should_not contain("#{points[:points].last[:x]},#{points[:points].last[:y]}")
+    page = client.get("/training/first-run").body
+    page.should contain("Round 2 dropped")
+    page.should contain("The loss would have been 0.950 instead of 0.800")
+  end
+
+  it "gives each piece of work with its place in the record, and marks the reader's own" do
+    user = World.user
+    run = World.running(shards: 1)
+    work = World.work(run, World.computer(user)[0], World::Key.new, "a")
+    Potluck::Flags.raise(World.user, run, work.public_id, "Why so small?")
+    entry = RecordEntry.find_by(chain: run.slug, kind: "contribution.submitted").not_nil!
+    page = client.get("/training/first-run/live").body
+    [entry.entry_hash, entry.prev, work.sha256, work.public_key, "With concerns"].each { |text| page.should contain(text) }
+    page.should_not contain(">You</span>")
+    signed_in(user)[0].get("/training/first-run/live").body.should contain(">You</span>")
+  end
+end
+
+describe "Help train" do
+  it "shows a person's own computers and work, and nobody else's" do
+    user = World.user
+    run = World.running(shards: 2)
+    agent, _ = World.computer(user)
+    key = World::Key.new
+    World.work(run, agent, key, "a")
+    Potluck::Rounds.lease(agent, run.slug, key.public)
+    browser, _ = signed_in(user)
+    page = browser.get("/account/agents").body
+    ["Help train: off", "Handed in", "Taken: round 1, piece 2"].each { |text| page.should contain(text) }
+    agent.used
+    browser.get("/account/agents").body.should contain("Help train: on")
+    other = signed_in(World.user)[0].get("/account/agents").body
+    ["Help train: off", "Nothing yet"].each { |text| other.should contain(text) }
+  end
+end
+
 describe "Accounts" do
   it "need an age, a name of their own and a form of ours" do
     browser = client
@@ -112,6 +165,7 @@ describe "The chat's pages" do
      "answers/#{answer.id}/report" => {"reason" => "bad"}}.each do |path, values|
       {path, browser.post("/chat/#{chat.id}/#{path}", form: values.merge({"_csrf" => csrf})).status_code}.should eq({path, 404})
     end
+    browser.get("/chat/#{chat.id}/text").status_code.should eq(404)
     browser.post("/chat", form: {text: "hello", chat: chat.id.to_s, _csrf: csrf}).status_code.should eq(404)
     browser.get("/account/chats.json").body.should_not contain("mine alone")
     client.get("/chat/#{chat.id}").status_code.should eq(303)
@@ -119,8 +173,24 @@ describe "The chat's pages" do
     own, _ = signed_in(owner)
     own.get("/chat/#{chat.id}").body.should contain("mine alone")
     own.get("/account/chats.json").body.should contain("mine alone")
+    saved = own.get("/chat/#{chat.id}/text")
+    saved.headers["Content-Type"].should start_with("text/plain")
+    saved.headers["Content-Disposition"].should contain("attachment")
+    saved.body.should contain("You:\nmine alone")
   ensure
     ENV.delete("CHAT_MODELS")
+  end
+
+  it "keep what the models should know, for one person and encrypted" do
+    user = World.user
+    browser, csrf = signed_in(user)
+    browser.post("/account/instructions", form: {instructions: "Short answers", _csrf: csrf}).status_code.should eq(200)
+    User.find!(user.id!).instructions.to_s.should_not contain("Short")
+    browser.get("/chat").body.should contain("Short answers</textarea>")
+    signed_in(World.user)[0].get("/chat").body.should_not contain("Short answers")
+    browser.post("/account/instructions", form: {instructions: "x" * 2001, _csrf: csrf}).status_code.should eq(422)
+    browser.post("/account/instructions", form: {instructions: "", _csrf: csrf})
+    User.find!(user.id!).instructions.should be_nil
   end
 
   it "stream an answer" do

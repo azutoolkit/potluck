@@ -13,32 +13,33 @@
   <link rel="stylesheet" href="/assets/app.css">
   <script src="/assets/app.js" defer></script>
 </head>
-<body class="flex min-h-screen flex-col bg-base-100 text-base-content antialiased">
+<body class="min-h-dvh bg-paper pb-14 text-base-content antialiased md:flex md:pb-0">
   <a class="btn btn-primary fixed -top-20 left-4 z-50 focus:top-4" href="#main">Skip to content</a>
-  <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100">
-    <div class="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:px-6">
-      <a class="mr-4 flex items-center gap-2 text-lg font-bold" href="/">
-        <svg class="size-7 text-primary" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M4 13h24v3a12 12 0 0 1-24 0z"/><circle cx="10" cy="7" r="3" fill="currentColor" opacity=".55"/><circle cx="17" cy="5" r="3" fill="currentColor"/><circle cx="23" cy="8" r="2.5" fill="currentColor" opacity=".55"/></svg>
-        Potluck
+  <header class="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-rail-line bg-rail text-rail-text md:flex">
+    <div class="flex h-14 items-center justify-between border-b border-rail-line px-4">
+      <a class="flex items-center gap-2.5 rounded-field text-white" href="/">
+        <span class="flex size-7 items-center justify-center rounded-md bg-primary text-sm font-bold" aria-hidden="true">P</span>
+        <span><span class="block text-sm font-semibold leading-tight">Potluck</span><span class="block font-mono text-[0.6875rem] leading-tight text-rail-quiet">trained together</span></span>
       </a>
-      <nav class="hidden flex-1 md:block" aria-label="Main"><ul class="flex gap-1">{% include "helpers/_sections.jinja" %}</ul></nav>
-      <span class="flex-1 md:hidden"></span>
-      <button type="button" class="btn btn-ghost btn-sm" data-theme-toggle hidden><span data-theme-label>Theme: auto</span></button>
-      <details class="dropdown dropdown-end md:hidden" data-mobile-nav>
-        <summary class="btn btn-ghost btn-square" aria-label="Open navigation"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary>
-        <nav class="dropdown-content z-40 mt-2 w-60 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg" aria-label="Mobile"><ul class="flex flex-col gap-1">{% include "helpers/_sections.jinja" %}</ul></nav>
-      </details>
+      <button type="button" class="cursor-pointer rounded-field p-1.5 text-rail-quiet hover:bg-rail-raised hover:text-white" data-theme-toggle hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#auto"/></svg></button>
+    </div>
+    <nav class="flex-1 overflow-y-auto p-3" aria-label="Main"><ul class="space-y-1">{% include "helpers/_sections.jinja" %}</ul></nav>
+    <div class="space-y-2 border-t border-rail-line p-3">
+      {% if signed_in %}<a class="flex items-center justify-between gap-2 rounded-field border border-rail-line bg-rail-raised/50 px-3 py-2 hover:bg-rail-raised" href="/account" data-nav-link>
+        <span class="min-w-0"><span class="block truncate font-mono text-xs text-white">{{ handle }}</span><span class="sr-only">, your account:</span><span class="block text-xs text-rail-quiet">{% if shell.paused %}Training is paused{% else %}Good standing{% endif %}</span></span>
+        <span class="size-2 shrink-0 rounded-full {% if shell.paused %}bg-[#fbbf24]{% else %}bg-[#22c55e]{% endif %}" aria-hidden="true"></span></a>
+      {% else %}<a class="btn btn-primary btn-sm w-full" href="/register">Create an account</a><a class="rail-link justify-center" href="/login" data-nav-link>Sign in</a>{% endif %}
+      <a class="rail-link" href="/safety" data-nav-link><span class="flex items-center gap-2.5"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#info"/></svg>Honest disclosures</span></a>
     </div>
   </header>
-  <main class="w-full flex-1 {% block main_class %}mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12{% endblock %}" id="main" tabindex="-1">
-    {% if messages and messages.notice %}<p class="alert alert-success alert-soft mb-6" role="status">{{ messages.notice }}</p>{% endif %}
-    {% if messages and messages.error %}<p class="alert alert-error alert-soft mb-6" role="alert">{{ messages.error }}</p>{% endif %}
+  <main class="min-w-0 flex-1 bg-paper {% block main_class %}{% endblock %}" id="main" tabindex="-1">
+    {% if messages and messages.notice %}<div class="mx-auto max-w-6xl px-4 pt-4 sm:px-6"><p class="alert alert-success alert-soft" role="status">{{ messages.notice }}</p></div>{% endif %}
+    {% if messages and messages.error %}<div class="mx-auto max-w-6xl px-4 pt-4 sm:px-6"><p class="alert alert-error alert-soft" role="alert">{{ messages.error }}</p></div>{% endif %}
     {% block content %}{% endblock %}
+    {% block footer %}
+    <footer class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-2 px-4 pb-8 pt-4 text-sm text-base-content/75 sm:px-6"><a class="link" href="/">About Potluck</a><a class="link" href="/training">All training is public</a><a class="link" href="/safety">Safety and privacy</a><span>Free and open source.</span></footer>
+    {% endblock %}
   </main>
-  {% block footer %}
-  <footer class="border-t border-base-300 px-4 py-6 text-sm text-base-content/70">
-    <p class="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-2 sm:px-2"><a class="link" href="/training">All training is public</a><a class="link" href="/safety">Safety and privacy</a><span>Potluck is free and open source.</span></p>
-  </footer>
-  {% endblock %}
+  <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-rail-line bg-rail text-rail-quiet md:hidden" aria-label="Main"><ul class="flex h-14">{% include "helpers/_tabs.jinja" %}</ul></nav>
 </body>
 </html>

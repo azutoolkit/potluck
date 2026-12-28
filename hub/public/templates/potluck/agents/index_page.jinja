@@ -1,36 +1,67 @@
 {% extends "app_layout.jinja" %}
-{% block title %}My computers · Potluck{% endblock %}
+{% block title %}Help train · Potluck{% endblock %}
+{% block main_class %}cool{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-3xl space-y-10">
-  <div><h1 class="text-3xl font-bold tracking-tight">My computers</h1><p class="mt-3 text-base-content/80">A computer you add here trains for the community when you start it, and only then. It cannot read your chats or change your account, and you can remove it at any time.</p></div>
+<div class="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6" data-live="/account/agents">
   {% if token != "" %}
-  <section class="rounded-box border-2 border-primary p-5">
-    <h2 class="text-xl font-semibold">Two steps on that computer</h2>
-    <p class="mt-2">First install the worker (Python 3.11 or newer):</p>
-    <p class="mt-2 rounded-box bg-base-200 p-4 break-all"><code>pip install ./trainer</code></p>
-    <p class="mt-4">Then connect it. It asks for this token, which is shown only once:</p>
-    <p class="mt-2 rounded-box bg-base-200 p-4 break-all"><code>potluck {% if judge %}judge{% else %}join{% endif %} {{ address }}</code></p>
-    <p class="mt-2 rounded-box bg-base-200 p-4 break-all"><code id="agent-token">{{ token }}</code></p>
-    <p class="mt-3 text-sm text-base-content/70">Whoever has the token can work in the name of this computer. Do not share it.</p>
+  <section class="card-box border-2 border-primary p-5">
+    <h1 class="text-lg font-bold tracking-tight">Two steps on that computer</h1>
+    <p class="mt-3 text-sm">First install the worker (Linux 6.2 or newer, Python 3.11 or newer), in a copy of the project:</p>
+    <p class="command mt-2"><code>pip install ./trainer</code></p>
+    <p class="mt-4 text-sm">Then connect it. It asks for the token below, which is shown only once:</p>
+    <p class="command mt-2"><code id="connect">potluck {% if judge %}judge{% else %}join{% endif %} {{ address }}</code><button type="button" data-copy-from="#connect" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p>
+    <p class="command mt-2"><code id="agent-token">{{ token }}</code><button type="button" data-copy-from="#agent-token" data-copy-secret hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p>
+    <p class="mt-3 text-sm text-base-content/80">Whoever has the token can work in the name of this computer. Do not share it.</p>
   </section>
   {% endif %}
-  <section>
-    <h2 class="text-xl font-semibold">Add a computer</h2>
-    <form action="/account/agents" method="post" class="mt-3 flex flex-wrap items-end gap-3">{{ csrf_tag | safe }}
-      <label class="block"><span class="text-sm font-medium">Name, only for you</span><input class="input mt-1 w-full" type="text" name="name" maxlength="60" placeholder="Living room PC" autocomplete="off" required></label>
-      {% if maintainer %}<label class="block"><span class="text-sm font-medium">What it does</span><select class="select mt-1 w-full" name="kind"><option value="train">Trains</option><option value="judge">Judges and merges</option></select></label>{% endif %}
-      <button class="btn btn-primary" type="submit">Add</button>
-    </form>
-  </section>
-  <section>
-    <h2 class="text-xl font-semibold">Added</h2>
-    {% if no_agents %}<p class="mt-3 text-base-content/70">None yet.</p>{% else %}
-    <ul class="mt-3 divide-y divide-base-300 rounded-box border border-base-300">
-      {% for agent in agents %}<li class="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div class="min-w-0"><p class="font-medium break-words">{{ agent.name }}{% if agent.kind == "judge" %} (judges){% endif %}</p><p class="text-sm text-base-content/70">Added {{ agent.created }}, {% if agent.used != "" %}last seen {{ agent.used }}{% else %}not seen yet{% endif %}</p></div>
-        <form action="/account/agents/{{ agent.id }}" method="post">{{ csrf_tag | safe }}<input type="hidden" name="_method" value="delete"><button class="btn btn-sm btn-outline" type="submit" aria-label="Remove {{ agent.name }}">Remove</button></form>
-      </li>{% endfor %}
-    </ul>{% endif %}
-  </section>
+  <div class="space-y-6" data-part="state">
+    <section class="card-box flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+      <div class="flex items-center gap-4"><span class="flex h-8 w-14 shrink-0 items-center rounded-full p-1 {% if shell.on > 0 %}justify-end bg-primary{% else %}bg-base-300{% endif %}" aria-hidden="true"><span class="size-6 rounded-full bg-white shadow-sm"></span></span>
+        <div><h1 class="text-lg font-bold tracking-tight">Help train: {% if shell.on > 0 %}on{% else %}off{% endif %}</h1>
+          <p class="text-sm text-base-content/80">{% if shell.paused %}Your computers are paused, because three pieces of work were refused this week. The run's page says why.{% elif shell.on > 0 %}{{ shell.on }} of your computers called in the last 5 minutes.{% else %}None of your computers called in the last 5 minutes. You start and stop each one on the computer itself.{% endif %}</p></div></div>
+      <p class="shrink-0 rounded-field border border-error/40 bg-error/8 px-3 py-2 text-sm"><strong>To stop:</strong> press <kbd class="kbd kbd-sm">Ctrl</kbd> <kbd class="kbd kbd-sm">C</kbd> where it runs</p>
+    </section>
+    <dl class="card-box grid grid-cols-2 sm:grid-cols-4 sm:divide-x sm:divide-base-300">
+      <div class="p-4"><dt class="eyebrow">Computers on</dt><dd class="mt-1 font-mono text-lg font-bold tabular-nums">{{ shell.on }} of {{ agents | length }}</dd></div>
+      <div class="p-4"><dt class="eyebrow">Accepted</dt><dd class="mt-1 font-mono text-lg font-bold tabular-nums">{{ counts.accepted }}</dd></div>
+      <div class="p-4"><dt class="eyebrow">Refused</dt><dd class="mt-1 font-mono text-lg font-bold tabular-nums">{{ counts.refused }}</dd></div>
+      <div class="p-4"><dt class="eyebrow">Examples, 30 days</dt><dd class="mt-1 font-mono text-lg font-bold tabular-nums">{{ shared }}</dd></div>
+    </dl>
+  </div>
+  <div class="grid gap-6 lg:grid-cols-2">
+    <div class="min-w-0 space-y-6">
+      <section class="card-box border-2 border-success/40 p-5"><h2 class="flex items-center gap-2 text-sm font-semibold text-success"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"/></svg>What the sandbox keeps out</h2><p class="mt-2 text-sm text-base-content/80">Your computer gets numbers and texts to train on, never a program. The training runs locked in: it cannot open your files or use the network. Without a sandbox the worker does not start.</p></section>
+      <section class="card-box p-5" data-command-builder><h2 class="text-sm font-semibold">Limits</h2><p class="mt-1 text-sm text-base-content/80">Choose them here, and start the worker with this command. It works only while mains power is there, unless you say otherwise.</p>
+        <div class="mt-4 space-y-4 text-sm" data-limits hidden>
+          <label class="block"><span class="flex justify-between"><span>Processor threads</span><span class="font-mono" data-threads-text></span></span><input class="range range-primary range-xs mt-2 w-full" type="range" min="0" max="16" value="0" data-threads></label>
+          <label class="block"><span class="flex justify-between"><span>Graphics memory, at most</span><span class="font-mono" data-share-text></span></span><input class="range range-primary range-xs mt-2 w-full" type="range" min="10" max="100" step="10" value="80" data-share></label>
+          <label class="flex items-start gap-2.5"><input class="checkbox checkbox-sm checkbox-primary" type="checkbox" data-battery><span>Also work on battery</span></label>
+        </div>
+        <p class="command mt-4"><code id="start" data-start>potluck join {{ address }}</code><button type="button" data-copy-from="#start" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p>
+        <p class="mt-3 text-xs text-base-content/75">There is no limit yet for temperature or bandwidth, and it does not pause by itself while you use the computer.</p></section>
+      <section class="card-box p-5"><h2 class="text-sm font-semibold">Add a computer</h2><p class="mt-1 text-sm text-base-content/80">It trains only while you run it. It cannot read your chats or change your account, and you can remove it at any time.</p>
+        <form action="/account/agents" method="post" class="mt-4 space-y-3">{{ csrf_tag | safe }}
+          <label class="block"><span class="text-sm font-medium">Name, only for you</span><input class="input mt-1 w-full" type="text" name="name" maxlength="60" placeholder="Living room PC" autocomplete="off" required></label>
+          {% if maintainer %}<label class="block"><span class="text-sm font-medium">What it does</span><select class="select mt-1 w-full" name="kind"><option value="train">Trains</option><option value="judge">Judges and merges</option></select></label>{% endif %}
+          <button class="btn btn-primary" type="submit">Add</button>
+        </form></section>
+    </div>
+    <div class="min-w-0 space-y-6">
+      <section class="card-box p-5" data-part="work"><h2 class="text-sm font-semibold">Your work</h2>
+        {% if open | length == 0 and work | length == 0 %}<div class="mt-4 rounded-field border border-dashed border-base-300 bg-base-200 px-4 py-8 text-center"><p class="text-sm font-medium">Nothing yet</p><p class="mt-1 text-xs text-base-content/80">When one of your computers takes a piece of work, you can follow it here.</p></div>{% else %}
+        <ul class="mt-4 space-y-2 text-sm">{% for piece in open %}<li class="rounded-field border border-warning/40 bg-warning/8 px-3 py-2"><p class="flex items-center gap-2 font-medium"><span class="text-warning"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#activity"/></svg></span>Taken: round {{ piece.round }}, piece {{ piece.piece }}</p><p class="mt-0.5 pl-6 text-xs text-base-content/80">{{ piece.run.title }}. It has until <time datetime="{{ piece.till }}" data-time>{{ piece.till | replace("T", " ") | replace("Z", " UTC") }}</time> to be handed in.</p></li>{% endfor %}
+        {% for one in work %}<li class="rounded-field border border-base-300 px-3 py-2"><p class="flex items-center gap-2 font-medium">{% if one.status == "accepted" %}<span class="text-success"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#yes"/></svg></span>Accepted{% elif one.status == "rejected" %}<span class="text-error"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#no"/></svg></span>Refused{% else %}<span class="text-info"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#clock"/></svg></span>Handed in{% endif %}: round {{ one.round }}, piece {{ one.piece }}</p><p class="mt-0.5 pl-6 text-xs text-base-content/80">{{ one.reason }}. <a class="link" href="/training/{{ one.run.slug }}">{{ one.run.title }}</a></p></li>{% endfor %}</ul>{% endif %}
+      </section>
+      <section class="card-box p-5" data-part="standing"><h2 class="text-sm font-semibold">Standing</h2><p class="mt-3 flex items-center justify-between rounded-field border border-base-300 bg-base-200 px-3 py-2 text-sm"><span>Community standing</span><span class="font-semibold {% if shell.paused %}text-warning{% else %}text-success{% endif %}">{% if shell.paused %}Paused{% else %}Good{% endif %}</span></p>
+        <p class="mt-2 flex items-center justify-between rounded-field border border-info/30 bg-info/8 px-3 py-2 text-sm"><span>In the chat</span><span class="font-semibold text-info">{% if shared > 0 %}You go first{% else %}You wait in line{% endif %}</span></p>
+        <p class="mt-3 text-xs text-base-content/80">Accepted work in the last 30 days puts you first when the chat is busy and gives you more messages. There is no money and no token.</p></section>
+      <section class="card-box p-5" data-part="computers"><h2 class="text-sm font-semibold">Your computers</h2>
+        {% if agents | length == 0 %}<p class="mt-3 text-sm text-base-content/80">None yet.</p>{% else %}
+        <ul class="mt-2 divide-y divide-base-300">{% for agent in agents %}<li class="flex items-center justify-between gap-3 py-3"><div class="min-w-0"><p class="flex items-center gap-2 text-sm font-medium"><span class="size-2 shrink-0 rounded-full {% if agent.on %}bg-success{% else %}bg-base-content/30{% endif %}" aria-hidden="true"></span><span class="break-words">{{ agent.name }}{% if agent.kind == "judge" %} (judges){% endif %}</span></p>
+          <p class="mt-0.5 pl-4 text-xs text-base-content/75">Added {{ agent.created }}, {% if agent.used != "" %}last seen <time datetime="{{ agent.used }}" data-time>{{ agent.used | replace("T", " ") | replace("Z", " UTC") }}</time>{% else %}not seen yet{% endif %}</p></div>
+          <form action="/account/agents/{{ agent.id }}" method="post">{{ csrf_tag | safe }}<input type="hidden" name="_method" value="delete"><button class="btn btn-sm bg-base-100" type="submit" aria-label="Remove {{ agent.name }}">Remove</button></form></li>{% endfor %}</ul>{% endif %}
+      </section>
+    </div>
+  </div>
 </div>
 {% endblock %}

@@ -1,7 +1,7 @@
 module Potluck
   # What the endpoints of /account/agents share.
   module Agents::Pages
-    include Authentication
+    include WebPage
 
     # The hub's own address. The name is the one the browser used, so it is right for the person reading the page.
     private def hub_address : String
@@ -10,20 +10,10 @@ module Potluck
       "#{local ? "http" : "https"}://#{host}"
     end
 
-    private def agents_of(user : User) : Array(::Agent)
-      ::Agent.where(user_id: user.id!).order(id: :desc).all
-    end
-
-    # The page can show a token: no browser or proxy may keep it.
-    private def agents_page(user : User, token : String? = nil) : Agents::IndexPage
-      header "Cache-Control", "no-store"
-      Agents::IndexPage.new(agents_of(user), csrf_tag, hub_address, flash_messages, token, user)
-    end
-
-    private def sign_in_first : Agents::IndexPage
-      status 303
-      header "Location", "/login"
-      Agents::IndexPage.none
+    # The page can show a token: no browser or proxy may keep it, which `page` says for everyone who is signed in.
+    private def agents_page(user : ::User, token : String = "", kind : String = "train") : HtmlPage
+      page "agents/index_page", agents: Computers.rows(user), address: hub_address, token: token, judge: kind == "judge",
+        open: Computers.open(user), work: Computers.work(user), counts: Computers.counts(user), shared: Rounds.shared(user)
     end
   end
 end

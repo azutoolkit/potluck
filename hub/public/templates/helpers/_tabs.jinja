@@ -1,0 +1,6 @@
+{# The bar at the bottom of a phone. #}
+<li><a class="tab-link" href="/chat" data-nav-link><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chat"/></svg>Chat</a></li>
+<li><a class="tab-link" href="/training" data-nav-link><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ledger"/></svg>Ledger</a></li>
+<li><a class="tab-link" href="{% if signed_in %}/account/agents{% else %}/register{% endif %}" data-nav-link><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#train"/></svg>Help train</a></li>
+<li><a class="tab-link" href="{% if signed_in %}/account{% else %}/login{% endif %}" data-nav-link><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#person"/></svg>{% if signed_in %}Account{% else %}Sign in{% endif %}</a></li>
+<li><button class="tab-link" type="button" data-theme-toggle hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#auto"/></svg>Theme</button></li>

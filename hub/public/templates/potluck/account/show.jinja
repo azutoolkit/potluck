@@ -1,17 +1,18 @@
 {% extends "app_layout.jinja" %}
 {% block title %}Account · Potluck{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-2xl space-y-10">
-  <h1 class="text-3xl font-bold tracking-tight">Account</h1>
-  <form action="/account" method="post" class="space-y-5">{{ csrf_tag | safe }}
-    <label class="block"><span class="font-medium">Public name</span><input class="input mt-1 w-full" name="handle" value="{{ handle }}" minlength="3" maxlength="30" autocomplete="nickname" required><span class="mt-1 block text-sm text-base-content/70">Shown next to your training work. You can change it at any time.</span></label>
-    <label class="block"><span class="font-medium">What the models should know about you</span><textarea class="textarea mt-1 w-full" name="instructions" rows="4" maxlength="2000">{{ instructions }}</textarea><span class="mt-1 block text-sm text-base-content/70">Sent along with each question, to the computer that answers. Leave out what is private.</span></label>
+<div class="mx-auto max-w-2xl space-y-6 px-4 py-8 sm:px-6">
+  <h1 class="text-2xl font-bold tracking-tight">Account</h1>
+  <form action="/account" method="post" class="card-box space-y-5 p-5">{{ csrf_tag | safe }}
+    <label class="block"><span class="text-sm font-medium">Public name</span><input class="input mt-1 w-full font-mono" name="handle" value="{{ handle }}" minlength="3" maxlength="30" autocomplete="nickname" required><span class="mt-1 block text-sm text-base-content/75">Shown next to your training work. You can change it at any time.</span></label>
+    <label class="block"><span class="text-sm font-medium">What the models should know about you</span><textarea class="textarea mt-1 w-full" name="instructions" rows="4" maxlength="2000">{{ instructions }}</textarea><span class="mt-1 block text-sm text-base-content/75">Sent along with each question, to the computer that answers. Leave out what is private.</span></label>
     <button class="btn btn-primary" type="submit">Save</button>
   </form>
-  <section><h2 class="text-xl font-semibold">Your data</h2><p class="mt-2">You sign in with {{ email }}. Nobody else sees that address.</p><p class="mt-2">In the training record you are <code>{{ public_id }}</code>. In the last 30 days {{ shared }} training examples of yours were accepted.</p>
-    <p class="mt-4 flex flex-wrap gap-3"><a class="btn btn-outline" href="/account/chats.json">Download my chats</a></p>
-    <form class="mt-3" action="/logout" method="post">{{ csrf_tag | safe }}<input type="hidden" name="_method" value="delete"><button class="btn btn-outline" type="submit">Sign out</button></form></section>
-  <section><h2 class="text-xl font-semibold">Delete the account</h2><p class="mt-2">Your chats are deleted for good and your computers stop working for Potluck. Your training work stays in the public record without your name, because others built on it.</p>
+  <section class="card-box p-5"><h2 class="font-semibold">Your data</h2><p class="mt-2 text-sm">You sign in with <span class="break-all font-mono">{{ email }}</span>. Nobody else sees that address.</p><p class="mt-2 text-sm">In the training record you are <code class="break-all">{{ public_id }}</code>. In the last 30 days {{ shared }} training examples of yours were accepted.</p>
+    <div class="mt-4 flex flex-wrap gap-3"><a class="btn btn-sm bg-base-100" href="/account/chats.json"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#download"/></svg>Download my chats</a>
+    {% if maintainer %}<a class="btn btn-sm bg-base-100 md:hidden" href="/maintainer"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#desk"/></svg>Maintainer desk</a>{% endif %}
+    <form action="/logout" method="post">{{ csrf_tag | safe }}<input type="hidden" name="_method" value="delete"><button class="btn btn-sm bg-base-100" type="submit">Sign out</button></form></div></section>
+  <section class="card-box border-error/50 p-5"><h2 class="font-semibold">Delete the account</h2><p class="mt-2 text-sm">Your chats are deleted for good and your computers stop working for Potluck. Your training work stays in the public record without your name, because others built on it.</p>
     <form class="mt-4 flex flex-wrap items-end gap-3" action="/account/delete" method="post">{{ csrf_tag | safe }}<label class="block"><span class="text-sm font-medium">Your password</span><input class="input mt-1 w-full" type="password" name="password" autocomplete="current-password" required></label><button class="btn btn-error" type="submit">Delete account</button></form></section>
 </div>
 {% endblock %}

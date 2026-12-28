@@ -55,7 +55,7 @@ cd hub && crystal run src/maintainer.cr -- grant you@example.com
 ```
 
 In a terminal where that Python environment is active (`. .venv/bin/activate`), `potluck` is there now.
-Under **My computers**, the first maintainer adds a computer that judges and gets its token. Then:
+Under **Help train**, the first maintainer adds a computer that judges and gets its token. Then:
 
 ```bash
 potluck example first-run

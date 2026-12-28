@@ -16,13 +16,30 @@ module Potluck
       ::Chat.find_by(id: id, user_id: user.id!) || raise Rounds::Refused.new("There is no such chat", HTTP::Status::NOT_FOUND)
     end
 
-    def self.list(user : ::User) : Array({id: Int64, title: String})
-      ::Chat.where(user_id: user.id!).order(updated_at: :desc).limit(200).all.map { |chat| {id: chat.id!, title: title(chat)} }
+    def self.list(user : ::User) : Array({id: Int64, title: String, at: String})
+      ::Chat.where(user_id: user.id!).order(updated_at: :desc).limit(200).all.map do |chat|
+        {id: chat.id!, title: title(chat), at: chat.updated_at.try(&.to_utc.to_s("%Y-%m-%dT%H:%M:%SZ")) || ""}
+      end
     end
 
     # Instructions belong to a person and not to a chat: a negative number is no chat's id.
     def self.instructions_key(user : ::User) : Int64
       -user.id!
+    end
+
+    # What the person wants every model to know. It is encrypted like a chat.
+    def self.instructions(user : ::User) : String
+      user.instructions.try { |sealed| Vault.open(instructions_key(user), sealed) } || ""
+    end
+
+    def self.instruct(user : ::User, text : String) : Nil
+      user.instructions = text.empty? ? nil : Vault.seal(instructions_key(user), text)
+      user.save!
+    end
+
+    # A chat as plain text, for the person to keep.
+    def self.text(chat : ::Chat) : String
+      ([title(chat)] + lines(chat).map { |line| "#{line.from_person? ? "You" : line.model}:\n#{line.text}" }).join("\n\n---\n\n") + "\n"
     end
 
     def self.title(chat : ::Chat) : String
@@ -161,6 +178,15 @@ module Potluck
   module ModelList
     def self.names : Array(String)
       ::ReleasedModel.where(status: "released").order(id: :desc).all.map(&.name) + Settings.chat_models
+    end
+
+    # The models with the public work behind each. A model that no run here made has none.
+    def self.shown
+      runs = ::TrainingRun.where(id: ::ReleasedModel.where(status: "released").all.map(&.training_run_id)).all.to_h { |run| {run.slug, run} }
+      names.map do |name|
+        run = runs[name]?
+        {name: name, slug: run.try(&.slug) || "", work: run ? ::Contribution.where(training_run_id: run.id!, status: "accepted").count : 0_i64}
+      end
     end
 
     # "auto" is the community's newest model.

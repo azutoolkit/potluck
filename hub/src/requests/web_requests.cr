@@ -79,6 +79,12 @@ module Potluck
     validate instructions, size: 0..2000
   end
 
+  struct Web::InstructionsRequest
+    include Azu::Request
+    getter instructions : String = ""
+    validate instructions, size: 0..2000
+  end
+
   struct Web::PasswordRequest
     include Azu::Request
     getter password : String

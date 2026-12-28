@@ -24,7 +24,7 @@ module Potluck
     private def paused
       since = Azu::Clock.now - 7.days
       ids = ::Contribution.where(status: "rejected").where { created_at > since }.all.map(&.user_id).uniq!
-      ids.map { |id| ::User.find!(id) }.select { |user| Rounds.strikes(user) >= Rounds::MOST }.map { |user| {id: user.id, name: Views.name(user)} }
+      ids.map { |id| ::User.find!(id) }.select { |user| Rounds.paused?(user) }.map { |user| {id: user.id, name: Views.name(user)} }
     end
   end
 

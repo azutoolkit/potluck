@@ -9,8 +9,14 @@ module Potluck
       person = current_user
       header "Cache-Control", "no-store" if person
       base = {signed_in: !person.nil?, maintainer: person.try(&.maintainer?) || false, handle: person.try(&.handle) || "",
-              csrf_tag: person ? csrf_tag : "", csrf: person ? csrf_token : "", messages: flash_messages}
+              csrf_tag: person ? csrf_tag : "", csrf: person ? csrf_token : "", messages: flash_messages, shell: shell(person)}
       HtmlPage.new(template, JSON.parse(base.merge(data).to_json))
+    end
+
+    # What the navigation shows on every page.
+    private def shell(person : ::User?)
+      {live: ::TrainingRun.where(status: "running").count > 0, on: person ? Computers.on(person).size : 0,
+       paused: person ? Rounds.paused?(person) : false}
     end
 
     private def user! : ::User

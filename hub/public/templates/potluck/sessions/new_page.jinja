@@ -1,13 +1,13 @@
 {% extends "app_layout.jinja" %}
 {% block title %}Sign in · Potluck{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-md">
-  <h1 class="text-3xl font-bold tracking-tight">Sign in</h1>
-  <form action="/login" method="post" class="mt-6 space-y-5">{{ csrf_tag | safe }}
-    <label class="block"><span class="font-medium">Email</span><input class="input mt-1 w-full" type="email" name="email" autocomplete="email" required></label>
-    <label class="block"><span class="font-medium">Password</span><input class="input mt-1 w-full" type="password" name="password" autocomplete="current-password" maxlength="72" required></label>
+<div class="mx-auto max-w-md px-4 py-8 sm:px-6 sm:py-20">
+  <form action="/login" method="post" class="card-box space-y-5 p-6">{{ csrf_tag | safe }}
+    <h1 class="text-lg font-bold tracking-tight">Sign in</h1>
+    <label class="block"><span class="text-sm font-medium">Email</span><input class="input mt-1 w-full" type="email" name="email" autocomplete="email" required></label>
+    <label class="block"><span class="text-sm font-medium">Password</span><input class="input mt-1 w-full" type="password" name="password" autocomplete="current-password" maxlength="72" required></label>
     <button class="btn btn-primary w-full" type="submit">Sign in</button>
   </form>
-  <p class="mt-6 text-center">New here? <a class="link" href="/register">Create an account</a></p>
+  <p class="mt-5 text-center text-sm">New here? <a class="link" href="/register">Create an account</a></p>
 </div>
 {% endblock %}

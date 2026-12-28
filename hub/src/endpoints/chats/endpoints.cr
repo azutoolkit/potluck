@@ -15,10 +15,11 @@ module Potluck
       person = user!
       used, most = Conversations.allowance(person)
       lines = chat ? Conversations.lines(chat) : [] of Conversations::Line
-      page "chat/show", chats: Conversations.list(person), chat: chat.try { |one| {id: one.id, title: Conversations.title(one)} },
+      page "chat/show", chats: Conversations.list(person).map { |one| one.merge({day: one[:at][0, 10], now: one[:id] == chat.try(&.id)}) }, chat: chat.try { |one| {id: one.id, title: Conversations.title(one)} },
         lines: lines.map { |line| {id: line.id, mine: line.from_person?, text: line.text, html: line.from_person? ? "" : Markdown.render(line.text), state: line.state, model: line.model} },
-        models: ModelList.names, model: chat.try(&.model) || "auto", used: used, most: most, sharing: Rounds.shared(person) > 0,
-        safety: Settings.safety?
+        models: ModelList.shown, model: chat.try(&.model) || "auto", used: used, most: most, sharing: Rounds.shared(person) > 0,
+        safety: Settings.safety?, instructions: Conversations.instructions(person),
+        blank_line: {id: "", text: "", html: "", state: "pending", model: ""}, blank_chat: {id: "", title: "", at: "", day: "", now: true}
     end
   end
 
@@ -63,7 +64,8 @@ module Potluck
       person = user!
       chat = sent.chat > 0 ? chat!(sent.chat) : nil
       chat, answer = Conversations.ask(person, chat, sent.text, ModelList.pick(sent.model))
-      JsonAnswer.new({chat: chat.id, title: Conversations.title(chat), answer: answer.id, model: answer.model})
+      question = ::ChatMessage.where(chat_id: chat.id!, role: "user").order(id: :desc).first
+      JsonAnswer.new({chat: chat.id, title: Conversations.title(chat), question: question.try(&.id), answer: answer.id, model: answer.model})
     end
   end
 
@@ -157,6 +159,37 @@ module Potluck
     def call : Azu::Response::Empty
       Conversations.delete(chat!(id_request.id))
       go "/chat"
+    end
+  end
+
+  struct Chats::TextEndpoint
+    include Azu::Endpoint(Web::IdRequest, JsonAnswer)
+    include Chats::Mine
+
+    get "/chat/:id/text"
+    humans_only!
+
+    def call : JsonAnswer
+      chat = chat!(id_request.id)
+      content_type "text/plain; charset=utf-8"
+      header "Content-Disposition", %(attachment; filename="potluck-chat-#{chat.id}.txt")
+      header "Cache-Control", "no-store"
+      JsonAnswer.raw(Conversations.text(chat))
+    end
+  end
+
+  # What the person wants every model to know, saved from the chat page.
+  struct Chats::InstructionsEndpoint
+    include Azu::Endpoint(Web::InstructionsRequest, JsonAnswer)
+    include Chats::Mine
+
+    post "/account/instructions"
+    humans_only!
+
+    def call : JsonAnswer
+      content_type "application/json"
+      Conversations.instruct(user!, instructions_request.instructions.strip)
+      JsonAnswer.new({ok: true})
     end
   end
 

@@ -219,8 +219,12 @@ module Potluck
       ::Contribution.where(user_id: user.id!, status: "rejected").where { created_at > since }.all.count { |work| STRIKES.includes?(work.reason) }
     end
 
+    def self.paused?(user : ::User) : Bool
+      strikes(user) >= MOST
+    end
+
     private def self.paused!(user : ::User) : Nil
-      return if strikes(user) < MOST
+      return unless paused?(user)
       raise Refused.new("Your computers are paused: #{MOST} contributions were refused this week. See the reasons on the run's page, or ask a maintainer to look at it",
         HTTP::Status::FORBIDDEN)
     end

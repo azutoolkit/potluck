@@ -1,15 +1,23 @@
 {% extends "app_layout.jinja" %}
 {% block title %}Create an account · Potluck{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-md">
-  <h1 class="text-3xl font-bold tracking-tight">Create an account</h1>
-  <form action="/register" method="post" class="mt-6 space-y-5">{{ csrf_tag | safe }}
-    <label class="block"><span class="font-medium">Public name</span><input class="input mt-1 w-full" name="handle" minlength="3" maxlength="30" autocomplete="nickname" required><span class="mt-1 block text-sm text-base-content/70">Shown next to your training work. It need not be your real name.</span></label>
-    <label class="block"><span class="font-medium">Email</span><input class="input mt-1 w-full" type="email" name="email" autocomplete="email" required><span class="mt-1 block text-sm text-base-content/70">Only for signing in. Never shown.</span></label>
-    <label class="block"><span class="font-medium">Password</span><input class="input mt-1 w-full" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="mt-1 block text-sm text-base-content/70">At least 8 characters.</span></label>
-    <label class="flex gap-3"><input class="checkbox mt-0.5" type="checkbox" name="old_enough" value="yes" required><span>I am 18 or older, and I read <a class="link" href="/safety">how Potluck handles my data</a>.</span></label>
-    <button class="btn btn-primary w-full" type="submit">Create account</button>
+<div class="mx-auto max-w-xl px-4 py-8 sm:px-6 sm:py-12">
+  <form action="/register" method="post" class="card-box overflow-hidden bg-paper">{{ csrf_tag | safe }}
+    <div class="border-b border-base-300 bg-base-100 px-5 py-4"><h1 class="text-lg font-bold tracking-tight">Before you join Potluck</h1><p class="text-sm text-base-content/80">Three things that are true, in plain words.</p></div>
+    <div class="space-y-4 p-5">
+      <section class="card-box p-4"><h2 class="flex items-center gap-2 text-sm font-semibold"><span class="text-accent"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#lock"/></svg></span>The training record is for good</h2><p class="mt-2 text-sm text-base-content/80">Your public name is shown next to the work you do, so that people can check the model. If you delete your account, the name goes and the work stays.</p>
+        <label class="mt-3 block"><span class="text-sm font-medium">Public name</span><input class="input mt-1 w-full font-mono" name="handle" minlength="3" maxlength="30" autocomplete="nickname" required><span class="mt-1 block text-xs text-base-content/75">It need not be your real name.</span></label></section>
+      <section class="card-box p-4"><h2 class="flex items-center gap-2 text-sm font-semibold"><span class="text-success"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"/></svg></span>Chats are private, with one limit</h2><p class="mt-2 text-sm text-base-content/80">They are encrypted in our database and never used for training. The member's computer that answers could still read what you ask, so leave out passwords, health matters and other secrets.</p></section>
+      <section class="card-box p-4"><h2 class="flex items-center gap-2 text-sm font-semibold"><span class="text-warning"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#caution"/></svg></span>What we cannot promise</h2><p class="mt-2 text-sm text-base-content/80">Community models are slower and weaker than ChatGPT, Gemini or Claude. We lock in the training and check the work, and still no system like this is free of risk.</p></section>
+      <section class="card-box space-y-4 p-4"><h2 class="text-sm font-semibold">How you sign in</h2>
+        <label class="block"><span class="text-sm font-medium">Email</span><input class="input mt-1 w-full" type="email" name="email" autocomplete="email" required><span class="mt-1 block text-xs text-base-content/75">Never shown to anyone.</span></label>
+        <label class="block"><span class="text-sm font-medium">Password</span><input class="input mt-1 w-full" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="mt-1 block text-xs text-base-content/75">At least 8 characters.</span></label></section>
+    </div>
+    <div class="space-y-4 border-t border-base-300 bg-base-100 px-5 py-4">
+      <label class="flex gap-3 text-sm"><input class="checkbox checkbox-primary checkbox-sm mt-0.5" type="checkbox" name="old_enough" value="yes" required><span>I am 18 or older, and I read <a class="link" href="/safety">how Potluck handles my data</a>.</span></label>
+      <button class="btn btn-primary w-full" type="submit">Create account</button>
+    </div>
   </form>
-  <p class="mt-6 text-center">Have an account? <a class="link" href="/login">Sign in</a></p>
+  <p class="mt-5 text-center text-sm">Have an account? <a class="link" href="/login">Sign in</a></p>
 </div>
 {% endblock %}

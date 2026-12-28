@@ -127,7 +127,7 @@ try {
   await until("the first merge", async () => (await visitor.getByText("Round 2 of 3").count()) > 0);
   const refused = visitor.locator("tr", { hasText: `Eve ${stamp}` });
   assert.match(await refused.innerText(), /Refused|Rejected|Not accepted/i);
-  assert.match(await refused.innerText(), /got worse with it|far too large|gave another result/);
+  assert.match(await refused.innerText(), /better without it|far too large|gave another result/);
   await shot(visitor, "training-live");
   say("Eve handed in noise: refused, and the public page says why");
   say("a visitor without an account sees round 1 merged, on a page that updates itself");
@@ -161,9 +161,9 @@ try {
   await page.goto(`${HUB}/chat`);
   await shot(page, "chat-empty");
   await page.getByLabel("Your message").fill("what did ana bring to the park?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.getByText(/and we share the/).waitFor({ timeout: 60000 });
-  await page.getByRole("button", { name: "Send" }).waitFor();
+  await page.getByRole("button", { name: "Send", exact: true }).waitFor();
   const answer = (await page.locator("[data-answer] [data-body]").last().innerText()).trim();
   assert.match(answer, /^(soup|rice|bread|beans|curry|salad|stew|pie)[,?.] and we share the/);
   await shot(page, "chat");
@@ -188,7 +188,24 @@ try {
   await page.goto(`${HUB}/account`);
   await second.getByRole("button", { name: "Raise a concern" }).click();
   await second.getByText("Your concern is public now").waitFor();
+  // The ledger: the filter leaves the one refused piece, its proof opens, and the tabs show who decided what.
+  await second.getByRole("button", { name: "Refused", exact: true }).click();
+  const left = second.locator("tr[data-row]:visible");
+  assert.ok((await left.allInnerTexts()).every((text) => text.includes("Refused")) && (await left.count()) >= 1);
+  await left.first().getByRole("button").first().click();
+  await second.getByText("The entry before it").locator("visible=true").waitFor();
   await shot(second, "training-finished");
+  await second.getByRole("tab", { name: /Decisions/ }).click();
+  await second.getByText("Run approved by a second maintainer").waitFor();
+  assert.equal(await second.locator("tr[data-row]:visible").count(), 0);
+  await second.getByRole("tab", { name: /Contributions/ }).click();
+  await second.locator("a[data-flag]:visible").first().click();
+  assert.match(await second.getByLabel("Contribution, if it is about one").inputValue(), /^w_/);
+  await second.goto(`${HUB}/account/agents`);
+  await second.getByLabel("Processor threads").fill("4");
+  await second.getByLabel("Also work on battery").check();
+  assert.equal(await second.locator("[data-start]").innerText(), `potluck join ${HUB} --threads 4 --on-battery`);
+  await shot(second, "help-train");
 
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, storageState: await page.context().storageState() });
   const small = await phone.newPage();

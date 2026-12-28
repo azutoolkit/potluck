@@ -27,20 +27,38 @@
   }
 
   function complain(problem) { error.textContent = problem.message || String(problem); error.hidden = false; }
-  function element(html) { var holder = document.createElement("template"); holder.innerHTML = html; return holder.content.firstElementChild; }
+  function made(name) { return document.querySelector('template[data-new="' + name + '"]').content.firstElementChild.cloneNode(true); }
   function toEnd(always) { if (always || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 160) scroll.scrollTop = scroll.scrollHeight; }
 
-  function question(text) {
-    var item = element('<article class="flex flex-col items-end gap-1"><h2 class="sr-only">You</h2><p class="max-w-[85%] whitespace-pre-wrap break-words rounded-box bg-primary/10 px-4 py-3" data-text></p></article>');
+  function question(id, text) {
+    var item = made("question");
+    item.dataset.question = id;
     $("text", item).textContent = text;
     return item;
   }
 
   function answerBox(id, model) {
-    var item = element('<article><h2 class="mb-1 text-sm font-semibold"></h2><div class="prose-chat" data-body></div><p class="mt-1 text-sm text-base-content/70" data-note></p><div class="mt-1 flex gap-1" data-tools hidden><button class="btn btn-ghost btn-xs" type="button" data-copy-answer>Copy</button><button class="btn btn-ghost btn-xs" type="button" data-again>Try again</button><button class="btn btn-ghost btn-xs" type="button" data-report>Report</button></div></article>');
+    var item = made("answer");
     item.dataset.answer = id;
-    item.querySelector("h2").textContent = model;
+    $("tools", item).hidden = true;
+    $("model", item).textContent = model;
     return item;
+  }
+
+  // The new chat's place in the list.
+  function listed(id, title) {
+    var row = made("chat");
+    row.dataset.chatRow = id;
+    row.querySelector("a").href = "/chat/" + id;
+    row.querySelector("[data-row-title]").textContent = title;
+    row.querySelector("[data-day]").textContent = "Today";
+    var save = row.querySelector("[data-row-save]");
+    save.href = "/chat/" + id + "/text";
+    save.setAttribute("aria-label", "Download " + title);
+    row.querySelector("[data-row-delete]").setAttribute("aria-label", "Delete " + title);
+    document.querySelector("[data-titles]").prepend(row);
+    $("title").textContent = title;
+    $("chat-tools").hidden = false;
   }
 
   function read(item, id) {
@@ -51,6 +69,7 @@
     writing = { id: id, stream: stream };
     function finish(state) {
       over = true;
+      item.dataset.state = state;
       stream.close(); writing = null;
       send.hidden = false; stop.hidden = true;
       note.textContent = NOTES[state] || "";
@@ -89,25 +108,20 @@
     if (!text || writing || send.disabled) return;
     error.hidden = true;
     send.disabled = true;
-    post("/chat", { text: text, model: form.elements.model.value, chat: chat }).then(function (made) {
+    post("/chat", { text: text, model: form.elements.model.value, chat: chat }).then(function (begun) {
       var fresh = chat === 0;
-      chat = made.chat;
+      chat = begun.chat;
       var empty = $("empty");
       if (empty) empty.remove();
       box.value = "";
       var used = document.querySelector("[data-used]");
-      if (used) used.textContent = Number(used.textContent) + 1;
-      list.append(question(text));
-      var item = answerBox(made.answer, made.model);
+      if (used) used.textContent = document.querySelector("[data-used-bar]").value = Number(used.textContent) + 1;
+      list.append(question(begun.question, text));
+      var item = answerBox(begun.answer, begun.model);
       list.append(item);
-      if (fresh) {
-        var link = element('<li><a class="block truncate rounded-field bg-base-200 px-3 py-2 text-sm font-medium" aria-current="page"></a></li>');
-        link.firstElementChild.href = "/chat/" + chat;
-        link.firstElementChild.textContent = made.title;
-        document.querySelector("[data-titles]").prepend(link);
-      }
+      if (fresh) listed(chat, begun.title);
       toEnd(true);
-      read(item, made.answer);
+      read(item, begun.answer);
     }).catch(complain).finally(function () { send.disabled = false; });
   });
 
@@ -132,21 +146,18 @@
 
   function again(questionId, text) {
     if (writing) return;
-    post("/chat/" + chat + "/again", { message: questionId, text: text || "", model: form.elements.model.value }).then(function () { location.reload(); }).catch(complain);
+    post("/chat/" + chat + "/again", { message: questionId, text: text || "", model: form.elements.model.value }).then(function () { location.href = "/chat/" + chat; }).catch(complain);
   }
 
   list.addEventListener("click", function (event) {
     var button = event.target.closest("button");
     if (!button) return;
     var item = button.closest("article");
-    if (button.hasAttribute("data-copy-code")) copy(button, button.parentElement.querySelector("code").textContent);
+    if (button.hasAttribute("data-copy-code")) copy(button, button.closest(".code").querySelector("code").textContent);
     else if (button.hasAttribute("data-copy-answer")) copy(button, $("body", item).innerText);
     else if (button.hasAttribute("data-edit")) askFor("Change your message", "What came after it is replaced by a new answer.", $("text", item).textContent, "Send", function (text) { again(item.dataset.question, text); });
     else if (button.hasAttribute("data-again")) {
-      var before = item.previousElementSibling;
-      // A question asked just now has no number on the page yet: the page read again has it.
-      if (before && before.dataset.question) again(before.dataset.question);
-      else location.href = "/chat/" + chat;
+      again(item.previousElementSibling.dataset.question);
     } else if (button.hasAttribute("data-report")) askFor("Report this answer", "Maintainers will see this answer and your reason. They will not see your question.", "", "Report", function (reason) {
       post("/chat/" + chat + "/answers/" + item.dataset.answer + "/report", { reason: reason }).then(function () { $("note", item).textContent = "Reported. Thank you."; }).catch(complain);
     });
@@ -154,36 +165,91 @@
 
   function copy(button, text) {
     navigator.clipboard.writeText(text).then(function () {
-      var label = button.textContent;
-      button.textContent = "Copied";
-      setTimeout(function () { button.textContent = label; }, 1500);
+      var place = button.querySelector("[data-label]") || button;
+      place.textContent = "Copied";
+      setTimeout(function () { place.textContent = "Copy"; }, 1500);
     }, function () { complain(new Error("The browser did not allow copying.")); });
   }
 
-  var rename = $("rename");
-  if (rename) rename.addEventListener("click", function () {
+  $("rename").addEventListener("click", function () {
     askFor("Rename this chat", "", $("title").textContent, "Rename", function (title) {
-      post("/chat/" + chat + "/title", { title: title.slice(0, 100) }).then(function () { location.reload(); }).catch(complain);
+      post("/chat/" + chat + "/title", { title: title.slice(0, 100) }).then(function () { location.href = "/chat/" + chat; }).catch(complain);
     });
   });
-  var remove = $("delete-chat");
-  if (remove) remove.addEventListener("submit", function (event) { if (!confirm("Delete this chat for good?")) event.preventDefault(); });
+
+  function remove(id) {
+    if (!confirm("Delete this chat for good?")) return;
+    post("/chat/" + id + "/delete").then(function () {
+      if (Number(id) === chat) location.href = "/chat";
+      else document.querySelector('[data-chat-row="' + id + '"]').remove();
+    }).catch(complain);
+  }
+  $("delete-chat").addEventListener("click", function () { remove(chat); });
+  document.querySelector("[data-titles]").addEventListener("click", function (event) {
+    if (event.target.closest("[data-row-delete]")) remove(event.target.closest("[data-chat-row]").dataset.chatRow);
+  });
+
+  var wishes = document.querySelector("[data-instructions]");
+  wishes.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var label = wishes.querySelector("[data-label]");
+    post("/account/instructions", { instructions: wishes.elements.instructions.value }).then(function () {
+      label.textContent = "Saved";
+      setTimeout(function () { label.textContent = "Save"; }, 1500);
+    }).catch(complain);
+  });
+
+  // The public work behind the chosen model.
+  var madeBy = $("made-by"), models = form.elements.model;
+  function credit() {
+    var option = models.selectedOptions[0], slug = option && option.dataset.slug;
+    madeBy.hidden = !slug;
+    if (!slug) return;
+    madeBy.href = "/training/" + slug;
+    madeBy.querySelector("[data-label]").textContent = option.dataset.work + " contributions";
+  }
+  models.addEventListener("change", credit);
+  credit();
+
+  // A text file becomes part of the message. It is read here and goes nowhere before the message is sent.
+  var file = $("file");
+  $("attach").addEventListener("click", function () { file.click(); });
+  file.addEventListener("change", function () {
+    var one = file.files[0];
+    if (!one) return;
+    file.value = "";
+    error.hidden = true;
+    var room = box.maxLength - box.value.length;
+    (one.size > 4 * room ? Promise.resolve(null) : one.text()).then(function (text) {
+      var added = text === null ? null : (box.value ? "\n\n" : "") + one.name + ":\n" + text.trim();
+      if (added === null || added.length > room) return complain(new Error("This file is too long. A message has room for " + box.maxLength + " characters."));
+      if (added.indexOf("\u0000") >= 0) return complain(new Error("This does not look like a text file."));
+      box.value += added;
+      box.focus();
+    }).catch(complain);
+  });
+
+  // The list of chats can be put away.
+  var side = $("side"), toggle = $("side-toggle");
+  function put(away) { side.classList.toggle("md:block", !away); toggle.setAttribute("aria-expanded", !away); }
+  toggle.addEventListener("click", function () {
+    var away = side.classList.contains("md:block");
+    put(away);
+    try { localStorage.setItem("potluck-chats", away ? "away" : "here"); } catch (e) { /* not kept */ }
+  });
+  try { put(localStorage.getItem("potluck-chats") === "away"); } catch (e) { /* shown */ }
 
   document.querySelectorAll("[data-search]").forEach(function (search) {
     search.addEventListener("input", function () {
       var wanted = search.value.toLowerCase();
-      document.querySelectorAll("[data-titles] li").forEach(function (line) { line.hidden = line.textContent.toLowerCase().indexOf(wanted) < 0; });
+      document.querySelectorAll("[data-titles] li").forEach(function (line) { line.hidden = line.querySelector("[data-row-title]").textContent.toLowerCase().indexOf(wanted) < 0; });
     });
   });
 
   // On a phone the list of chats moves into the drawer.
   var drawer = $("drawer-slot"), chats = document.querySelector("[data-chat-list]"), home = chats.parentElement;
   var wide = matchMedia("(min-width: 48rem)");
-  function place() {
-    (wide.matches ? home : drawer).append(chats);
-    chats.classList.toggle("h-[calc(100dvh-4rem)]", wide.matches);
-    chats.classList.toggle("max-h-80", !wide.matches);
-  }
+  function place() { (wide.matches ? home : drawer).append(chats); }
   wide.addEventListener("change", place);
   place();
 

@@ -19,7 +19,7 @@ Everybody trains a small add-on to an open model (LoRA), not the model itself, s
 | The change is far too large | Above the run's limit, or 4 times the usual length of the round |
 | The file changes nothing | Below a twentieth of the usual length |
 | The same work was handed in before | Practically the same direction as earlier work |
-| The model got worse with it | Alone it is 1.5 times worse on the hidden test; or it is 1.25 times worse than the round's usual work **and** the merged model is better without it |
+| The model is better without it | Alone it is 1.5 times worse on the hidden test; or it is 1.25 times worse than the round's usual work **and** the merged model is better without it |
 | Doing the work again gave another result | An audit: the same training done once more points elsewhere |
 
 The rest is merged, weighted by examples, with a cap per account. A round that made the model worse is dropped.

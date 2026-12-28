@@ -45,13 +45,15 @@ describe Potluck::Markdown do
     ].each do |text|
       html = Potluck::Markdown.render(text)
       # Without the tags it makes itself, nothing that looks like one is left.
-      rest = html.gsub(/<\/?(p|strong|em|ul|ol|li|pre|code|h[3-6]|br|div class="code")>|<\/(div|a|button)>|<button type="button" class="btn btn-xs" data-copy-code>|<a href="https?:\/\/[^"<>\s]+" rel="noopener noreferrer nofollow" target="_blank">/, "")
+      rest = html.gsub(/<\/?(p|strong|em|ul|ol|li|pre|code|h[3-6]|br|div|span|div class="code")>|<\/(a|button)>|<button type="button" class="btn btn-ghost btn-xs" data-copy-code>|<a href="https?:\/\/[^"<>\s]+" rel="noopener noreferrer nofollow" target="_blank">/, "")
       rest.should_not match(/[<>"]/)
     end
   end
 
   it "formats what people expect" do
     Potluck::Markdown.render("Hi **you**\n\n1. a\n2. b\n\n- `x < y`").should eq("<p>Hi <strong>you</strong></p><ol><li>a</li><li>b</li></ol><ul><li><code>x &lt; y</code></li></ul>")
+    Potluck::Markdown.render("```rust\nx\n```").should contain("<span>rust</span>")
+    Potluck::Markdown.render("```<b>\nx\n```").should contain("<span>code</span>")
     Potluck::Markdown.render("[a](https://a.test/?x=1&y=2)").should contain(%(href="https://a.test/?x=1&amp;y=2"))
   end
 end

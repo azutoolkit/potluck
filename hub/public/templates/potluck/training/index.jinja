@@ -1,9 +1,14 @@
 {% extends "app_layout.jinja" %}
-{% block title %}Training · Potluck{% endblock %}
+{% block title %}Public ledger · Potluck{% endblock %}
+{% block main_class %}cool{% endblock %}
 {% block content %}
-<h1 class="text-3xl font-bold tracking-tight">Training</h1>
-<p class="mt-3 max-w-2xl text-base-content/80">Every run, open to everyone. Pick one to see who helped, what was refused, and how good the model is after each round.</p>
-<p class="mt-5"><a class="btn btn-primary" href="{% if signed_in %}/account/agents{% else %}/register{% endif %}">Help train</a></p>
-<div class="mt-8 space-y-3">{% for run in runs %}{% include "helpers/_run_row.jinja" %}{% endfor %}
-{% if runs | length == 0 %}<p class="rounded-box border border-dashed border-base-300 p-6 text-base-content/80">No run yet. A maintainer proposes one, and another maintainer has to approve it before it begins.</p>{% endif %}</div>
+<div class="border-b border-base-300 bg-base-100"><div class="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-4 px-4 py-5 sm:px-6">
+  <div><p><span class="tag eyebrow">Public · no account needed</span></p><h1 class="mt-2 text-2xl font-bold tracking-tight">Public ledger</h1>
+    <p class="mt-1 max-w-2xl text-sm text-base-content/80">Every training run, open to everyone. Pick one to see who helped, what was refused, and how good the model is after each round.</p></div>
+  <a class="btn btn-primary btn-sm" href="{% if signed_in %}/account/agents{% else %}/register{% endif %}">Help train</a></div></div>
+<div class="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+  {% include "helpers/_totals.jinja" %}
+  <section><h2 class="text-sm font-semibold">Runs</h2><div class="mt-3 space-y-3">{% for run in runs %}{% include "helpers/_run_row.jinja" %}{% endfor %}
+  {% if runs | length == 0 %}<p class="rounded-box border border-dashed border-base-300 p-6 text-base-content/80">No run yet. A maintainer proposes one, and another maintainer has to approve it before it begins.</p>{% endif %}</div></section>
+</div>
 {% endblock %}

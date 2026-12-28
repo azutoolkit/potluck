@@ -21,6 +21,10 @@ module Potluck
       File.file?(path(sha256))
     end
 
+    def self.size(sha256 : String) : Int64?
+      File.info?(path(sha256)).try(&.size)
+    end
+
     # Stores what *io* gives, when it has this hash and is not longer than *limit*.
     def self.put(sha256 : String, io : IO, limit : Int64) : Nil
       target = path(sha256)

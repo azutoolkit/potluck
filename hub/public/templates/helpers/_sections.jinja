@@ -1,12 +1,6 @@
 {# Edit labels, reorder links or add your own. Generators append before the end marker. #}
-<li><a class="btn btn-ghost btn-sm" href="/chat" data-nav-link>Chat</a></li>
-<li><a class="btn btn-ghost btn-sm" href="/training" data-nav-link>Training</a></li>
-{% if signed_in %}
-<li><a class="btn btn-ghost btn-sm" href="/account/agents" data-nav-link>My computers</a></li>
-<li><a class="btn btn-ghost btn-sm" href="/account" data-nav-link>Account</a></li>
-{% if maintainer %}<li><a class="btn btn-ghost btn-sm" href="/maintainer" data-nav-link>Maintainer desk</a></li>{% endif %}
-{% else %}
-<li><a class="btn btn-ghost btn-sm" href="/safety" data-nav-link>Safety</a></li>
-<li><a class="btn btn-ghost btn-sm" href="/login" data-nav-link>Sign in</a></li>
-{% endif %}
+<li><a class="rail-link" href="/chat" data-nav-link><span class="flex items-center gap-2.5"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chat"/></svg>Chat</span><span class="rail-badge">Private</span></a></li>
+<li><a class="rail-link" href="/training" data-nav-link><span class="flex items-center gap-2.5"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ledger"/></svg>Public ledger</span>{% if shell.live %}<span class="rail-badge rail-badge-on">Live</span>{% endif %}</a></li>
+<li><a class="rail-link" href="{% if signed_in %}/account/agents{% else %}/register{% endif %}" {% if signed_in %}data-nav-link{% endif %}><span class="flex items-center gap-2.5"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#train"/></svg>Help train</span>{% if signed_in %}<span class="rail-badge {% if shell.on > 0 %}rail-badge-on{% endif %}">{% if shell.on > 0 %}On{% else %}Off{% endif %}</span>{% endif %}</a></li>
+{% if maintainer %}<li><a class="rail-link" href="/maintainer" data-nav-link><span class="flex items-center gap-2.5"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#desk"/></svg>Maintainer desk</span></a></li>{% endif %}
 {# azu:sections:end #}

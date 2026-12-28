@@ -1,29 +1,25 @@
 {% extends "app_layout.jinja" %}
 {% block title %}Potluck: open AI that people train together{% endblock %}
 {% block content %}
-<section class="grid items-center gap-10 py-4 lg:grid-cols-[1.2fr_1fr] lg:py-10">
-  <div>
-    <h1 class="text-4xl font-bold tracking-tight text-balance sm:text-5xl">An AI that belongs to the people who train it</h1>
-    <p class="mt-5 max-w-xl text-lg text-base-content/80">Lend your computer for a while and help improve an open model. Every piece of work is public, so anyone can check it. Then chat with the result.</p>
+<div class="mx-auto max-w-5xl space-y-12 px-4 py-10 sm:px-6 sm:py-16">
+  <section>
+    <h1 class="max-w-3xl text-4xl font-bold tracking-tight text-balance sm:text-5xl">An AI that belongs to the people who train it</h1>
+    <p class="mt-5 max-w-2xl text-lg text-base-content/80">Lend your computer for a while and help improve an open model. Every piece of work is public, so anyone can check it. Then chat with the result.</p>
     <div class="mt-8 flex flex-wrap gap-3">
       <a class="btn btn-primary" href="{% if signed_in %}/chat{% else %}/register{% endif %}">{% if signed_in %}Open the chat{% else %}Create an account{% endif %}</a>
-      <a class="btn btn-outline" href="/training">Watch the training</a>
+      <a class="btn bg-base-100" href="/training">Watch the training</a>
     </div>
-  </div>
-  <dl class="divide-y divide-base-300 rounded-box border border-base-300">
-    <div class="flex items-baseline justify-between gap-4 p-5"><dt>People who helped train</dt><dd class="text-2xl font-semibold tabular-nums">{{ people }}</dd></div>
-    <div class="flex items-baseline justify-between gap-4 p-5"><dt>Pieces of work accepted</dt><dd class="text-2xl font-semibold tabular-nums">{{ pieces }}</dd></div>
-    <div class="flex items-baseline justify-between gap-4 p-5"><dt>Models released</dt><dd class="text-2xl font-semibold tabular-nums">{{ models }}</dd></div>
-  </dl>
-</section>
-<section class="mt-12 grid gap-8 md:grid-cols-3">
-  <div><h2 class="text-xl font-semibold">Train together</h2><p class="mt-2 text-base-content/80">Your computer takes a small piece, trains on it, and hands in the change. Good changes are merged into the model. Bad ones are refused, and the page says why.</p></div>
-  <div><h2 class="text-xl font-semibold">Check each other</h2><p class="mt-2 text-base-content/80">Every entry of a run's record is tied to the one before it, so anyone who kept an earlier copy can tell when it was changed. One command repeats the checks on your own machine.</p></div>
-  <div><h2 class="text-xl font-semibold">Chat</h2><p class="mt-2 text-base-content/80">Ask the community's models anything you like. People who share a computer go first when it is busy.</p></div>
-</section>
-<section class="mt-14">
-  <h2 class="text-2xl font-semibold">Training</h2>
-  <div class="mt-5 space-y-3">{% for run in runs %}{% include "helpers/_run_row.jinja" %}{% endfor %}
-  {% if runs | length == 0 %}<p class="rounded-box border border-dashed border-base-300 p-6 text-base-content/80">No run has begun yet. The first one will show up here.</p>{% endif %}</div>
-</section>
+  </section>
+  {% include "helpers/_totals.jinja" %}
+  <section class="grid gap-8 md:grid-cols-3">
+    <div><h2 class="flex items-center gap-2 font-semibold"><span class="text-accent"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#train"/></svg></span>Train together</h2><p class="mt-2 text-sm leading-relaxed text-base-content/80">Your computer takes a small piece, trains on it, and hands in the change. Good changes are merged into the model. Bad ones are refused, and the page says why.</p></div>
+    <div><h2 class="flex items-center gap-2 font-semibold"><span class="text-info"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ledger"/></svg></span>Check each other</h2><p class="mt-2 text-sm leading-relaxed text-base-content/80">Every entry of a run's record is tied to the one before it, so anyone who kept an earlier copy can tell when it was changed. One command repeats the checks on your own machine.</p></div>
+    <div><h2 class="flex items-center gap-2 font-semibold"><span class="text-accent"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chat"/></svg></span>Chat</h2><p class="mt-2 text-sm leading-relaxed text-base-content/80">Ask the community's models anything you like. People who share a computer go first when it is busy.</p></div>
+  </section>
+  <section>
+    <h2 class="text-xl font-semibold tracking-tight">Training</h2>
+    <div class="mt-4 space-y-3">{% for run in runs %}{% include "helpers/_run_row.jinja" %}{% endfor %}
+    {% if runs | length == 0 %}<p class="rounded-box border border-dashed border-base-300 p-6 text-base-content/80">No run has begun yet. The first one will show up here.</p>{% endif %}</div>
+  </section>
+</div>
 {% endblock %}

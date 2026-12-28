@@ -17,9 +17,11 @@ module Potluck
 
       def write(lines : Array(String)) : Nil
         code = nil.as(Array(String)?)
+        language = ""
         lines.each do |line|
           if line.lstrip.starts_with?("```")
-            code ? fence(code) : flush
+            code ? fence(code, language) : flush
+            language = line.lstrip.lchop("```").strip
             code = code ? nil : [] of String
           elsif code
             code << line
@@ -27,12 +29,13 @@ module Potluck
             block(line)
           end
         end
-        fence(code) if code # a block that was cut off
+        fence(code, language) if code # a block that was cut off
         flush
       end
 
-      private def fence(lines : Array(String)) : Nil
-        @io << "<div class=\"code\"><button type=\"button\" class=\"btn btn-xs\" data-copy-code>Copy</button><pre><code>"
+      private def fence(lines : Array(String), language : String) : Nil
+        @io << "<div class=\"code\"><div><span>" << (language.matches?(/\A[\w+#.-]{1,20}\z/) ? HTML.escape(language) : "code")
+        @io << "</span><button type=\"button\" class=\"btn btn-ghost btn-xs\" data-copy-code>Copy</button></div><pre><code>"
         @io << HTML.escape(lines.join('\n')) << "</code></pre></div>"
       end
 

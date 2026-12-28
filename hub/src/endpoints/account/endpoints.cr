@@ -10,8 +10,7 @@ module Potluck
 
     def call : HtmlPage
       person = current_user || return sign_in_first
-      own = person.instructions.try { |sealed| Vault.open(Conversations.instructions_key(person), sealed) } || ""
-      page "account/show", email: person.email, instructions: own, shared: Rounds.shared(person), public_id: person.public_id!
+      page "account/show", email: person.email, instructions: Conversations.instructions(person), shared: Rounds.shared(person), public_id: person.public_id!
     end
   end
 
@@ -28,9 +27,7 @@ module Potluck
         taken = ::User.find_by(handle: profile_request.handle)
         raise Rounds::Refused.new("Someone has this name already") if taken && taken.id != person.id
         person.handle = profile_request.handle
-        text = profile_request.instructions.strip
-        person.instructions = text.empty? ? nil : Vault.seal(Conversations.instructions_key(person), text)
-        person.save!
+        Conversations.instruct(person, profile_request.instructions.strip)
         notice "Saved"
       end
       go "/account"

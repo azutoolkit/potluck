@@ -1,37 +1,62 @@
 {% extends "app_layout.jinja" %}
 {% block title %}{{ run.title }} · Potluck{% endblock %}
 {% block description %}{{ run.goal }}{% endblock %}
+{% block main_class %}cool{% endblock %}
+{% block head %}<script src="/assets/ledger.js" defer></script>{% endblock %}
 {% block content %}
-<p class="text-sm"><a class="link" href="/training">All training</a></p>
-<h1 class="mt-3 text-3xl font-bold tracking-tight">{{ run.title }}</h1>
-<p class="mt-3 max-w-2xl text-lg text-base-content/80">{{ run.goal }}</p>
-<div class="mt-8" {% if run.status == "running" or run.status == "proposed" or model_state == "waiting" %}data-live="/training/{{ run.slug }}/live"{% endif %}>{% include "potluck/training/_live.jinja" %}</div>
-<section class="mt-10 grid gap-8 lg:grid-cols-2">
-  <div>
-    <h2 class="text-xl font-semibold">Check it yourself</h2>
-    <p class="mt-2 text-base-content/80">This downloads the public files, checks every signature and hash, and repeats the merges and the quality tests.</p>
-    <p class="mt-3 rounded-box bg-base-200 p-4"><code class="break-all text-sm" id="verify" data-verify>potluck verify /training/{{ run.slug }}</code></p>
-    <p class="mt-3 flex flex-wrap gap-4 text-sm"><a class="link" href="/training/{{ run.slug }}/record.json">The whole record</a><a class="link" href="/training/{{ run.slug }}/checkpoint.json">Newest checkpoint</a><a class="link" href="/blobs/{{ run.adapter }}">The model's current adapter</a></p>
+<div class="border-b border-base-300 bg-base-100"><div class="mx-auto flex max-w-6xl flex-col justify-between gap-5 px-4 py-5 sm:px-6 lg:flex-row lg:items-center">
+  <div class="min-w-0">
+    <p class="flex flex-wrap items-center gap-2"><a class="link text-sm" href="/training">All runs</a><span class="tag eyebrow">Public · no account needed</span><span class="tag tag-success">{{ run.data }} · {{ run.data_licence }}</span><span class="tag">Base: {{ run.model }} · {{ run.model_licence }}</span></p>
+    <h1 class="mt-2 text-2xl font-bold tracking-tight">{{ run.title }}</h1>
+    <p class="mt-1 max-w-2xl text-sm text-base-content/80">{{ run.goal }}</p>
+    <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/75"><span>Proposed by <span class="font-mono">{{ people.proposed }}</span></span>{% if people.approved != "" %}<span>Approved by <span class="font-mono">{{ people.approved }}</span></span>{% endif %}</p>
   </div>
-  <div>
-    <h2 class="text-xl font-semibold">What it is made of</h2>
-    <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 text-sm">
-      <dt class="text-base-content/70">Base model</dt><dd>{{ run.model }}, {{ run.model_licence }}</dd>
-      <dt class="text-base-content/70">Data</dt><dd>{{ run.data }}, {{ run.data_licence }}. <a class="link" href="/blobs/{{ job.data }}">Read it</a></dd>
-      <dt class="text-base-content/70">Settings</dt><dd>rank {{ job.rank }}, {{ job.steps }} steps a piece, {{ job.shards }} pieces, {{ job.rounds }} rounds</dd>
-      <dt class="text-base-content/70">Hidden test</dt><dd class="break-all">promised as <code class="text-xs">{{ test_commitment }}</code></dd>
-    </dl>
+  <div class="card-box w-full shrink-0 bg-base-200 p-3 lg:w-96">
+    <h2 class="flex items-center gap-2 text-sm font-medium"><span class="text-success"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"/></svg></span>Check it yourself</h2>
+    <p class="mt-1 text-xs text-base-content/80">Checks every signature and hash, and repeats the merges and the tests.</p>
+    <p class="command mt-2"><code id="verify" data-verify>potluck verify /training/{{ run.slug }}</code><button type="button" data-copy-from="#verify" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-label>Copy</span></button></p>
+    <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"><a class="link" href="/training/{{ run.slug }}/record.json">Whole record</a><a class="link" href="/training/{{ run.slug }}/checkpoint.json">Newest checkpoint</a><a class="link" href="/blobs/{{ run.adapter }}">Current adapter</a></p>
+  </div></div></div>
+<div class="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6" {% if run.status == "running" or run.status == "proposed" or model_state == "waiting" %}data-live="/training/{{ run.slug }}/live"{% endif %}>
+  <div class="space-y-6" data-part="numbers">{% include "potluck/training/_numbers.jinja" %}</div>
+  <section class="card-box overflow-hidden" data-ledger>
+    <div class="border-b border-base-300 px-4 sm:px-5" data-ledger-tabs hidden><div class="flex gap-5 overflow-x-auto" role="tablist" aria-label="The ledger">
+      <button class="ledger-tab" type="button" role="tab" id="tab-feed" aria-controls="ledger-feed" aria-selected="true">Contributions</button>
+      <button class="ledger-tab" type="button" role="tab" id="tab-decisions" aria-controls="ledger-decisions" aria-selected="false" tabindex="-1">Decisions</button>
+      <button class="ledger-tab" type="button" role="tab" id="tab-record" aria-controls="ledger-record" aria-selected="false" tabindex="-1">Newest entries</button>
+    </div></div>
+    <div id="ledger-feed" role="region" aria-label="Contributions">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 bg-base-200 p-3" data-ledger-filters hidden>
+        <label class="input input-sm w-full sm:w-64"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#search"/></svg><span class="sr-only">Search the contributions</span><input type="search" placeholder="Name, piece or reason" data-ledger-search></label>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Show">{% for name in ["All", "Accepted", "Refused", "Checked twice", "With concerns"] %}<button class="ledger-pill" type="button" aria-pressed="{% if name == "All" %}true{% else %}false{% endif %}" data-ledger-filter="{{ name }}">{{ name }}</button>{% endfor %}</div>
+      </div>
+      <div data-part="feed">{% include "potluck/training/_feed.jinja" %}</div>
+      <p class="p-6 text-center text-sm text-base-content/75" data-ledger-none hidden>Nothing here fits that.</p>
+    </div>
+    <div id="ledger-decisions" role="region" aria-label="Decisions" class="border-t border-base-300" data-part="decisions">{% include "potluck/training/_decisions.jinja" %}</div>
+    <div id="ledger-record" role="region" aria-label="Newest entries" class="border-t border-base-300" data-part="record">{% include "potluck/training/_record.jinja" %}</div>
+  </section>
+  <div class="grid gap-6 lg:grid-cols-2">
+    <section class="card-box p-5" id="concerns">
+      <h2 class="flex items-center gap-2 text-sm font-semibold"><span class="text-warning"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flag"/></svg></span>Concerns</h2>
+      <p class="mt-1 text-sm text-base-content/80">Something looks wrong, in the work or in the data? Say it here. The concern and the answer are public and stay in the record. Your name is not shown.</p>
+      <ul class="mt-4 space-y-3">{% for flag in flags %}<li class="rounded-field border border-base-300 bg-base-200 p-3 text-sm"><p class="break-words">{{ flag.reason }}{% if flag.contribution != "" %} <span class="font-mono text-xs text-base-content/75">about {{ flag.contribution }}</span>{% endif %}</p><p class="mt-2 break-words">{% if flag.answer != "" %}<strong>Answer:</strong> {{ flag.answer }}{% else %}<span class="text-base-content/75">Waits for an answer.</span>{% endif %}</p></li>{% endfor %}</ul>
+      {% if signed_in %}
+      <form class="mt-4 space-y-3" action="/training/{{ run.slug }}/flags" method="post" data-concern>{{ csrf_tag | safe }}
+        <label class="block"><span class="text-sm font-medium">What is wrong?</span><textarea class="textarea mt-1 w-full" name="reason" rows="3" minlength="5" maxlength="500" required></textarea></label>
+        <label class="block"><span class="text-sm font-medium">Contribution, if it is about one</span><input class="input input-sm mt-1 w-full font-mono" name="contribution" maxlength="40" placeholder="w_..." autocomplete="off"></label>
+        <button class="btn btn-warning btn-sm" type="submit">Raise a concern</button>
+      </form>{% else %}<p class="mt-4 text-sm"><a class="link" href="/login">Sign in to raise a concern</a></p>{% endif %}
+    </section>
+    <section class="card-box p-5">
+      <h2 class="text-sm font-semibold">What it is made of</h2>
+      <dl class="mt-3 space-y-3 text-sm">
+        <div><dt class="eyebrow">Base model</dt><dd class="mt-0.5">{{ run.model }}, {{ run.model_licence }}</dd></div>
+        <div><dt class="eyebrow">Data</dt><dd class="mt-0.5">{{ run.data }}, {{ run.data_licence }}. <a class="link" href="/blobs/{{ job.data }}">Read it</a></dd></div>
+        <div><dt class="eyebrow">Settings</dt><dd class="mt-0.5">rank {{ job.rank }}, {{ job.steps }} steps a piece, {{ job.shards }} pieces, {{ job.rounds }} rounds</dd></div>
+        <div><dt class="eyebrow">Hidden test</dt><dd class="mt-0.5"><code class="break-all text-xs">{{ test_commitment }}</code><span class="mt-1 block text-xs text-base-content/75">This hash was published before the first round. The test itself follows at the end, so nobody can train for it or swap it.</span></dd></div>
+      </dl>
+    </section>
   </div>
-</section>
-<section class="mt-10" id="concerns">
-  <h2 class="text-xl font-semibold">Concerns</h2>
-  <p class="mt-2 max-w-2xl text-base-content/80">Something looks wrong, in the work or in the data? Say it here. The concern and the answer are public and stay in the record. Your name is not shown.</p>
-  <ul class="mt-4 space-y-3">{% for flag in flags %}<li class="rounded-box border border-base-300 p-4"><p>{{ flag.reason }}{% if flag.contribution != "" %} <span class="text-sm text-base-content/70">about {{ flag.contribution }}</span>{% endif %}</p><p class="mt-2 text-sm">{% if flag.answer != "" %}<strong>Answer:</strong> {{ flag.answer }}{% else %}<span class="text-base-content/70">Waits for an answer.</span>{% endif %}</p></li>{% endfor %}</ul>
-  {% if signed_in %}
-  <form class="mt-5 max-w-2xl space-y-3" action="/training/{{ run.slug }}/flags" method="post">{{ csrf_tag | safe }}
-    <label class="block"><span class="text-sm font-medium">What is wrong?</span><textarea class="textarea mt-1 w-full" name="reason" rows="3" minlength="5" maxlength="500" required></textarea></label>
-    <label class="block"><span class="text-sm font-medium">Contribution, if it is about one</span><input class="input mt-1 w-full" name="contribution" maxlength="40" placeholder="w_..." autocomplete="off"></label>
-    <button class="btn btn-outline" type="submit">Raise a concern</button>
-  </form>{% else %}<p class="mt-4"><a class="link" href="/login">Sign in to raise a concern</a></p>{% endif %}
-</section>
+</div>
 {% endblock %}

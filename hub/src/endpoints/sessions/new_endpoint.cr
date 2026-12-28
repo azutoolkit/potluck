@@ -1,13 +1,13 @@
 module Potluck
   struct Sessions::NewEndpoint
-    include Azu::Endpoint(Sessions::NewRequest, Sessions::NewPage)
-    include Authentication
+    include Azu::Endpoint(Sessions::NewRequest, HtmlPage)
+    include WebPage
 
     get "/login"
     public!
 
-    def call : Sessions::NewPage
-      Sessions::NewPage.new(csrf_tag, flash_messages)
+    def call : HtmlPage
+      page "sessions/new_page", csrf_tag: csrf_tag
     end
   end
 end

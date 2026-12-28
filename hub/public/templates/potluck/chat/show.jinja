@@ -1,42 +1,55 @@
 {% extends "app_layout.jinja" %}
 {% block title %}{% if chat %}{{ chat.title }}{% else %}New chat{% endif %} · Potluck{% endblock %}
 {% block head %}<script src="/assets/chat.js" defer></script>{% endblock %}
-{% block main_class %}{% endblock %}
+{% block main_class %}flex h-[calc(100dvh-3.5rem)] flex-col md:h-dvh{% endblock %}
 {% block footer %}{% endblock %}
 {% block content %}
-<div class="mx-auto grid max-w-7xl md:grid-cols-[17rem_1fr]" data-chat data-csrf="{{ csrf }}" data-id="{% if chat %}{{ chat.id }}{% else %}0{% endif %}">
-  <details class="border-b border-base-300 md:hidden" data-chat-drawer><summary class="cursor-pointer px-4 py-3 text-sm font-medium">Your chats</summary><div class="px-3 pb-4" data-drawer-slot></div></details>
-  <aside class="hidden border-r border-base-300 md:block"><div class="sticky top-16 flex h-[calc(100dvh-4rem)] flex-col gap-3 p-3" data-chat-list>
-    <a class="btn btn-outline btn-sm" href="/chat">New chat</a>
-    <label class="block"><span class="sr-only">Search your chats</span><input class="input input-sm w-full" type="search" placeholder="Search titles" data-search></label>
-    <nav class="min-h-0 flex-1 overflow-y-auto" aria-label="Your chats"><ul class="space-y-1" data-titles>{% for one in chats %}<li><a class="block truncate rounded-field px-3 py-2 text-sm hover:bg-base-200 {% if chat and chat.id == one.id %}bg-base-200 font-medium{% endif %}" href="/chat/{{ one.id }}" {% if chat and chat.id == one.id %}aria-current="page"{% endif %}>{{ one.title }}</a></li>{% endfor %}</ul></nav>
-    <p class="text-xs text-base-content/70"><span data-used>{{ used }}</span> of {{ most }} messages today.{% if not sharing %} <a class="link" href="/account/agents">Share a computer</a> for more.{% endif %}</p>
+<div class="flex min-h-0 flex-1 flex-col md:flex-row" data-chat data-csrf="{{ csrf }}" data-id="{% if chat %}{{ chat.id }}{% else %}0{% endif %}">
+  <details class="border-b border-base-300 bg-base-200 md:hidden" data-chat-drawer><summary class="cursor-pointer px-4 py-2.5 text-sm font-medium">Your chats</summary><div data-drawer-slot></div></details>
+  <aside class="hidden w-64 shrink-0 border-r border-base-300 bg-base-200 md:block" id="chats" data-side><div class="flex h-full flex-col max-md:max-h-96" data-chat-list>
+    <div class="space-y-2.5 border-b border-base-300 p-3"><a class="btn btn-primary btn-sm w-full" href="/chat"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"/></svg>New chat</a>
+      <label class="input input-sm w-full"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#search"/></svg><span class="sr-only">Search your chats</span><input type="search" placeholder="Search titles" data-search></label></div>
+    <nav class="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Your chats"><ul class="space-y-1" data-titles>{% for one in chats %}{% include "potluck/chat/_title.jinja" %}{% endfor %}</ul></nav>
+    <div class="space-y-2.5 border-t border-base-300 p-3">
+      <details class="text-sm"><summary class="flex cursor-pointer items-center gap-2 rounded-field px-2 py-1.5 hover:bg-base-300/50"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sliders"/></svg><span class="flex-1">Custom instructions</span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#down"/></svg></summary>
+        <form class="mt-2 space-y-2" data-instructions><label><span class="sr-only">What the models should know about you</span><textarea class="textarea textarea-sm w-full" name="instructions" rows="4" maxlength="2000" placeholder="What every model should know, for example how you like answers">{{ instructions }}</textarea></label>
+          <p class="text-xs text-base-content/75">Sent with each question to the computer that answers. Leave out what is private.</p><button class="btn btn-sm w-full bg-base-100" type="submit"><span data-label>Save</span></button></form></details>
+      <div class="card-box p-2.5 text-xs"><p class="flex justify-between gap-2"><span class="text-base-content/80">Messages today</span><span class="font-mono tabular-nums"><span data-used>{{ used }}</span> of {{ most }}</span></p>
+        <progress class="progress progress-primary mt-1.5 block h-1.5 w-full" value="{{ used }}" max="{{ most }}" aria-label="Messages used today" data-used-bar></progress>
+        <p class="mt-2">{% if sharing %}<span class="font-medium text-info">You go first</span> when it is busy, because you share a computer.{% else %}<a class="link" href="/account/agents">Share a computer</a> for more messages and to go first.{% endif %}</p></div>
+    </div>
   </div></aside>
-  <section class="flex h-[calc(100dvh-7.5rem)] min-w-0 flex-col md:h-[calc(100dvh-4rem)]" aria-label="Chat">
-    {% if chat %}<div class="flex items-center gap-2 border-b border-base-300 px-4 py-2"><h1 class="min-w-0 flex-1 truncate text-sm font-semibold" data-title>{{ chat.title }}</h1>
-      <button class="btn btn-ghost btn-xs" type="button" data-rename>Rename</button>
-      <form action="/chat/{{ chat.id }}/delete" method="post" data-delete-chat>{{ csrf_tag | safe }}<button class="btn btn-ghost btn-xs text-error" type="submit">Delete</button></form></div>{% endif %}
+  <section class="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Chat">
+    <div class="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-base-300 bg-base-100 px-3 sm:px-4">
+      <div class="flex min-w-0 items-center gap-2"><button class="btn btn-ghost btn-sm btn-square hidden md:inline-flex" type="button" aria-controls="chats" aria-expanded="true" aria-label="Show your chats" title="Your chats" data-side-toggle><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#panel"/></svg></button>
+        <label class="min-w-0"><span class="sr-only">Model</span><select class="select select-sm w-auto max-w-full bg-paper font-semibold" name="model" form="ask-form"><option value="auto" {% if models | length > 0 %}data-slug="{{ models[0].slug }}" data-work="{{ models[0].work }}"{% endif %}>Auto (newest)</option>{% for one in models %}<option value="{{ one.name }}" data-slug="{{ one.slug }}" data-work="{{ one.work }}" {% if model == one.name and chat %}selected{% endif %}>{{ one.name }}</option>{% endfor %}</select></label>
+        <a class="tag tag-info hidden lg:inline-flex" href="/training" data-made-by hidden><span data-label></span><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#out"/></svg></a></div>
+      <div class="flex shrink-0 items-center" data-chat-tools {% if not chat %}hidden{% endif %}><h1 class="sr-only" data-title>{% if chat %}{{ chat.title }}{% else %}New chat{% endif %}</h1>
+        <button class="btn btn-ghost btn-sm max-sm:btn-square" type="button" data-rename><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#edit"/></svg><span class="max-sm:sr-only">Rename</span></button><button class="btn btn-ghost btn-sm text-error max-sm:btn-square" type="button" data-delete-chat><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#trash"/></svg><span class="max-sm:sr-only">Delete</span></button></div></div>
     <div class="min-h-0 flex-1 overflow-y-auto" data-scroll><div class="mx-auto max-w-3xl space-y-6 px-4 py-6" data-messages>
-      {% if not chat %}<div data-empty class="pt-6 sm:pt-16"><h1 class="text-3xl font-bold tracking-tight">What would you like to know{% if handle %}, {{ handle }}{% endif %}?</h1>
-        <p class="mt-4 max-w-xl text-base-content/80">Before your first message: a member's computer writes the answer, and whoever runs it could read what you ask. Leave out passwords, and private things about you or others. The computer is not told who you are.</p>
-        <p class="mt-2 text-base-content/80">Models make mistakes, so check what matters. <a class="link" href="/safety">How we keep you safe</a></p></div>{% endif %}
-      {% for line in lines %}{% if line.mine %}<article class="flex flex-col items-end gap-1" data-question="{{ line.id }}"><h2 class="sr-only">You</h2><p class="max-w-[85%] whitespace-pre-wrap break-words rounded-box bg-primary/10 px-4 py-3" data-text>{{ line.text }}</p><button class="btn btn-ghost btn-xs" type="button" data-edit>Edit</button></article>
-      {% else %}<article data-answer="{{ line.id }}" data-state="{{ line.state }}"><h2 class="mb-1 text-sm font-semibold">{{ line.model }}</h2><div class="prose-chat" data-body>{{ line.html | safe }}</div><p class="mt-1 text-sm text-base-content/70" data-note></p><div class="mt-1 flex gap-1" data-tools><button class="btn btn-ghost btn-xs" type="button" data-copy-answer>Copy</button><button class="btn btn-ghost btn-xs" type="button" data-again>Try again</button><button class="btn btn-ghost btn-xs" type="button" data-report>Report</button></div></article>{% endif %}{% endfor %}
+      <p class="flex items-start gap-3 rounded-box border border-(--notice-line) bg-(--notice) px-4 py-3 text-sm" id="privacy"><span class="mt-0.5 text-warning"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#caution"/></svg></span><span>A member's computer writes the answer, and whoever runs it could read what you ask. Leave out passwords and private things. The computer is not told who you are, and chats are never used for training. <a class="link" href="/safety">How we keep you safe</a></span></p>
+      {% if not chat %}<div data-empty class="py-10 text-center sm:py-16"><h1 class="text-xl font-semibold tracking-tight">What would you like to know{% if handle %}, {{ handle }}{% endif %}?</h1>
+        <p class="mx-auto mt-2 max-w-md text-sm text-base-content/80">The answer comes from a model that people trained together in public. Models make mistakes, so check what matters.</p></div>{% endif %}
+      {% for line in lines %}{% if line.mine %}{% include "potluck/chat/_question.jinja" %}{% else %}{% include "potluck/chat/_answer.jinja" %}{% endif %}{% endfor %}
     </div></div>
     <p class="sr-only" role="status" aria-live="polite" data-said></p>
-    <form class="mx-auto w-full max-w-3xl px-4 pb-4" data-ask>
+    <form class="mx-auto w-full max-w-3xl px-4 pb-3 pt-2" id="ask-form" data-ask>
       <p class="alert alert-error alert-soft mb-2 text-sm" role="alert" data-error hidden></p>
       {% if not safety %}<p class="mb-2 text-xs text-warning">Development: messages are not checked for safety.</p>{% endif %}
       {% if models | length == 0 %}<p class="alert mb-2 text-sm">No model is online yet. It will open here when the community releases one.</p>{% endif %}
-      <div class="rounded-box border border-base-300 bg-base-100 p-2 focus-within:border-primary">
+      <div class="card-box flex items-end gap-1 p-2 focus-within:border-accent">
+        <button class="btn btn-ghost btn-sm btn-square" type="button" aria-label="Add a text file" title="Add a text file (.txt, .md, .csv, .json)" data-attach {% if models | length == 0 %}disabled{% endif %}><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#file"/></svg></button><input type="file" accept=".txt,.md,.csv,.json,text/plain" data-file hidden aria-label="Text file" tabindex="-1">
         <label class="sr-only" for="ask">Your message</label>
-        <textarea class="textarea textarea-ghost w-full resize-none border-0 focus:outline-none" id="ask" name="text" rows="2" maxlength="8000" placeholder="Write a message" required {% if models | length == 0 %}disabled{% endif %}></textarea>
-        <div class="flex items-center justify-between gap-2"><label class="min-w-0"><span class="sr-only">Model</span><select class="select select-ghost select-sm max-w-full" name="model"><option value="auto">Auto</option>{% for name in models %}<option value="{{ name }}" {% if model == name and chat %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-        <span class="flex gap-2"><button class="btn btn-sm" type="button" data-stop hidden>Stop</button><button class="btn btn-primary btn-sm" type="submit" data-send {% if models | length == 0 %}disabled{% endif %}>Send</button></span></div>
+        <textarea class="field-sizing-content max-h-48 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-base leading-6 outline-none sm:text-[0.9375rem]" id="ask" name="text" rows="1" maxlength="8000" placeholder="Ask Potluck anything" required {% if models | length == 0 %}disabled{% endif %}></textarea>
+        <button class="btn btn-error btn-sm" type="button" data-stop hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#stop"/></svg>Stop</button><button class="btn btn-primary btn-sm btn-square" type="submit" aria-label="Send" title="Send" data-send {% if models | length == 0 %}disabled{% endif %}><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#send"/></svg></button>
       </div>
+      <p class="mt-2 px-1 text-xs text-base-content/75">Community models are slower and weaker than the large commercial ones.</p>
     </form>
   </section>
 </div>
-<dialog class="modal" data-dialog aria-labelledby="dialog-title"><div class="modal-box max-w-md"><h2 class="text-lg font-semibold" id="dialog-title" data-dialog-title></h2><p class="mt-2 text-sm text-base-content/80" data-dialog-text></p>
+<template data-new="question">{% for line in [blank_line] %}{% include "potluck/chat/_question.jinja" %}{% endfor %}</template>
+<template data-new="answer">{% for line in [blank_line] %}{% include "potluck/chat/_answer.jinja" %}{% endfor %}</template>
+<template data-new="chat">{% for one in [blank_chat] %}{% include "potluck/chat/_title.jinja" %}{% endfor %}</template>
+<dialog class="modal" data-dialog aria-labelledby="dialog-title"><div class="modal-box max-w-md"><h2 class="font-semibold" id="dialog-title" data-dialog-title></h2><p class="mt-2 text-sm text-base-content/80" data-dialog-text></p>
   <form method="dialog" data-dialog-form><textarea class="textarea mt-3 w-full" rows="3" aria-labelledby="dialog-title" data-dialog-input></textarea><div class="modal-action"><button class="btn btn-ghost" value="cancel" formnovalidate>Cancel</button><button class="btn btn-primary" value="ok" data-dialog-ok></button></div></form></div></dialog>
 {% endblock %}
