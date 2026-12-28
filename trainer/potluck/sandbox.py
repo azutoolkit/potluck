@@ -167,9 +167,13 @@ def _seatbelt(folder: Path, network: bool, programs: list[str]) -> None:
     (deny file-read-data file-write* (subpath "/private/etc") (subpath "/Users") (subpath "/Volumes"))
     (allow process-fork)
     (allow signal (target same-sandbox))
-    (allow sysctl-read)
-    ; The arguments and the environment of other programs, where secrets can be.
-    (deny sysctl-read (sysctl-name "kern.procargs") (sysctl-name "kern.procargs2"))
+    ; Facts about the machine and nothing about other programs: their arguments and environment, where secrets can be, are read
+    ; this way as well.
+    (deny sysctl-read)
+    (allow sysctl-read (sysctl-name-prefix "hw.") (sysctl-name-prefix "machdep.") (sysctl-name-prefix "vm.") (sysctl-name-prefix "net.")
+      (sysctl-name-prefix "kern.os") (sysctl-name-prefix "kern.max") (sysctl-name "kern.version") (sysctl-name "kern.hostname")
+      (sysctl-name "kern.argmax") (sysctl-name "kern.boottime") (sysctl-name "kern.usrstack64") (sysctl-name "kern.ngroups")
+      (sysctl-name "kern.iossupportversion") (sysctl-name "kern.secure_kernel") (sysctl-name "sysctl.name2oid"))
     (allow file-read-metadata)
     (allow file-read* process-exec* file-map-executable {places([*system, *python, *programs])})
     (allow file-read* file-write* {places([folder])})
