@@ -1,0 +1,173 @@
+require "../../models/*"
+require "./vault"
+
+module Potluck
+  # A person's chats. Texts are encrypted on the way to the database, and every query here names the person.
+  module Conversations
+    ROOM = 12_000 # characters of earlier messages that are sent along
+
+    record Line, id : Int64, role : String, text : String, state : String, model : String do
+      def from_person? : Bool
+        role == "user"
+      end
+    end
+
+    def self.find(user : ::User, id : Int64) : ::Chat
+      ::Chat.find_by(id: id, user_id: user.id!) || raise Rounds::Refused.new("There is no such chat", HTTP::Status::NOT_FOUND)
+    end
+
+    def self.list(user : ::User) : Array({id: Int64, title: String})
+      ::Chat.where(user_id: user.id!).order(updated_at: :desc).limit(200).all.map { |chat| {id: chat.id!, title: title(chat)} }
+    end
+
+    # Instructions belong to a person and not to a chat: a negative number is no chat's id.
+    def self.instructions_key(user : ::User) : Int64
+      -user.id!
+    end
+
+    def self.title(chat : ::Chat) : String
+      Vault.open(chat.id!, chat.title)
+    end
+
+    def self.rename(chat : ::Chat, title : String) : Nil
+      chat.title = Vault.seal(chat.id!, title)
+      chat.save!
+    end
+
+    def self.lines(chat : ::Chat) : Array(Line)
+      ::ChatMessage.where(chat_id: chat.id!).order(id: :asc).all.map do |message|
+        text = message.body.empty? ? "" : Vault.open(chat.id!, message.body)
+        Line.new(message.id!, message.role, text, message.state, message.model)
+      end
+    end
+
+    # The question and the place for its answer. A chat begins with its first question.
+    def self.ask(user : ::User, chat : ::Chat?, text : String, model : String) : {::Chat, ::ChatMessage}
+      Potluck.atomically do
+        count!(user)
+        chat ||= begin
+          made = ::Chat.new(user.id!, "", model)
+          made.save!
+          made
+        end
+        chat.model = model
+        chat.title = Vault.seal(chat.id!, headline(text)) if chat.title.empty?
+        chat.save!
+        add(chat, "user", text, "done", "")
+        {chat, add(chat, "assistant", "", "pending", model)}
+      end
+    end
+
+    # Another answer to the last question, or to an earlier one after it was changed. What came after it goes.
+    def self.again(user : ::User, chat : ::Chat, message_id : Int64, text : String?, model : String) : ::ChatMessage
+      Potluck.atomically do
+        count!(user)
+        question = ::ChatMessage.find_by(id: message_id, chat_id: chat.id!, role: "user") || raise Rounds::Refused.new("There is no such message", HTTP::Status::NOT_FOUND)
+        ::ChatMessage.where(chat_id: chat.id!).where { id > message_id }.all.each(&.delete!)
+        if text
+          question.body = Vault.seal(chat.id!, text)
+          question.save!
+        end
+        chat.model = model
+        chat.save!
+        add(chat, "assistant", "", "pending", model)
+      end
+    end
+
+    # Marks the answer as being written, once: a second reader of the same answer gets false.
+    def self.begin?(chat : ::Chat, answer_id : Int64) : Bool
+      Potluck.atomically do
+        answer = ::ChatMessage.lock(:update).where(id: answer_id, chat_id: chat.id!).first
+        next false unless answer && answer.state == "pending"
+        answer.state = "writing"
+        answer.save!
+        true
+      end
+    end
+
+    def self.end(chat : ::Chat, answer_id : Int64, text : String, state : String, tokens : Int64) : Nil
+      ::ChatMessage.update_by({:id => answer_id, :chat_id => chat.id!} of Symbol => DB::Any,
+        {:body => text.empty? ? "" : Vault.seal(chat.id!, text), :state => state, :tokens => tokens.to_i} of Symbol => DB::Any)
+    end
+
+    # What a model is sent: the last messages that fit, beginning and ending with the person's.
+    def self.prompt(chat : ::Chat, before : Int64) : Array(Azu::AI::Message)
+      room = ROOM
+      picked = [] of Line
+      lines(chat).select { |line| line.id < before && !line.text.empty? }.reverse_each do |line|
+        break if !picked.empty? && (room -= line.text.size) < 0
+        picked << line
+      end
+      picked.reverse!
+      while (line = picked.first?) && !line.from_person?
+        picked.shift
+      end
+      picked.map { |line| line.from_person? ? Azu::AI::Message.user(line.text) : Azu::AI::Message.assistant(line.text) }
+    end
+
+    def self.delete(chat : ::Chat) : Nil
+      Potluck.atomically do
+        ::ChatMessage.where(chat_id: chat.id!).all.each(&.delete!)
+        chat.delete!
+      end
+    end
+
+    # How many questions the person asked since midnight (UTC), and how many a day has.
+    def self.allowance(user : ::User) : {Int32, Int32}
+      Usage.shared.of(user)
+    end
+
+    private def self.count!(user : ::User) : Nil
+      raise Rounds::Refused.new("That was your last message for today. Share your computer to get more", HTTP::Status::TOO_MANY_REQUESTS) unless Usage.shared.take(user)
+    end
+
+    private def self.add(chat : ::Chat, role : String, text : String, state : String, model : String) : ::ChatMessage
+      message = ::ChatMessage.new(chat.id!, role, text.empty? ? "" : Vault.seal(chat.id!, text), model, state, 0)
+      message.save!
+      message
+    end
+
+    private def self.headline(text : String) : String
+      line = text.strip.lines.first? || "New chat"
+      line.size > 60 ? "#{line[0, 57].rstrip}..." : line
+    end
+  end
+
+  # Messages of today, counted in Redis: deleting a chat does not give them back.
+  class Usage
+    REDIS = Azu::Redis.acquire
+
+    class_getter shared : Usage { new }
+
+    def of(user : ::User) : {Int32, Int32}
+      used = REDIS.run(&.get(key(user))).try(&.to_s.to_i?) || 0
+      {used, Settings.daily(Rounds.shared(user) > 0)}
+    end
+
+    def take(user : ::User) : Bool
+      used, most = of(user)
+      return false if used >= most
+
+      REDIS.run { |redis| redis.expire(key(user), 172_800) if redis.incr(key(user)) == 1 }
+      true
+    end
+
+    private def key(user : ::User) : String
+      "potluck:messages:#{Azu::Clock.now.to_utc.to_s("%F")}:#{user.id}"
+    end
+  end
+
+  # The models people can choose.
+  module ModelList
+    def self.names : Array(String)
+      ::ReleasedModel.where(status: "released").order(id: :desc).all.map(&.name) + Settings.chat_models
+    end
+
+    # "auto" is the community's newest model.
+    def self.pick(asked : String) : String
+      known = names
+      raise Rounds::Refused.new("No model is online yet") if known.empty?
+      known.includes?(asked) ? asked : known.first
+    end
+  end
+end

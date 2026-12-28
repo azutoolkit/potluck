@@ -1,0 +1,130 @@
+require "./conversations"
+
+module Potluck
+  # Writes one answer: waits for a turn, checks the question, asks the model, checks what it writes, and stores it.
+  #
+  # Nothing is shown before it was checked: the text is held back and released in pieces. That costs a moment, and
+  # nobody sees what the check would have refused.
+  class Answering
+    FIRST = 160 # characters before the first check
+    NEXT  = 700
+    SEEN  = 200 # characters that are checked again with the next piece, so nothing hides on the seam
+
+    # Answers being written in this process, for the Stop button.
+    @@writing = {} of Int64 => Azu::AI::Handle
+    @@lock = Mutex.new
+
+    def self.stop(answer_id : Int64) : Nil
+      @@lock.synchronize { @@writing[answer_id]? }.try(&.stop)
+    end
+
+    # What the page is told. *kind* is waiting, text, help, blocked, stopped, failed or done.
+    alias Tell = (String, String) -> Bool
+
+    HELP = <<-TEXT
+      It sounds like you are going through something hard. You do not have to do this alone, and a person can help more than I can.
+
+      If you are in danger now, call your local emergency number. You can find a free, confidential helpline in your country at https://findahelpline.com. In the US and Canada, call or text 988. In the UK and Ireland, call 116 123.
+      TEXT
+    BLOCKED = "This cannot be answered here. The safety page says what is not allowed and why."
+
+    def initialize(@user : ::User, @chat : ::Chat, @answer : ::ChatMessage, @tell : Tell)
+      @handle = Azu::AI::Handle.new
+      @kept = ""
+      @held = ""
+    end
+
+    def run : Nil
+      return unless Conversations.begin?(@chat, @answer.id!)
+      @@lock.synchronize { @@writing[@answer.id!] = @handle }
+      waiting = ->(ahead : Int32) { @tell.call("waiting", ahead.to_s) && !@handle.stopped? }
+      ran = ChatQueue.shared.turn(Rounds.shared(@user) > 0, waiting: waiting) { write }
+      finish("stopped") unless ran
+    rescue ex : Azu::AI::Stopped
+      finish("stopped")
+    rescue ex : Azu::AI::Error
+      # What the server said can hold a piece of the prompt, so only the kind of error is logged.
+      Log.for("potluck.chat").warn { "No answer (#{ex.class.name})" }
+      finish("failed")
+    rescue ex
+      finish("failed")
+      raise ex
+    ensure
+      @@lock.synchronize { @@writing.delete(@answer.id!) }
+    end
+
+    private def write : Nil
+      prompt = Conversations.prompt(@chat, @answer.id!)
+      question = prompt.last?.try(&.text) || return finish("failed")
+      case MessageSafety.new.call(question)
+      in .ok?      then stream(prompt)
+      in .help?    then instead("help", HELP)
+      in .blocked? then instead("blocked", BLOCKED)
+      in .unknown? then finish("failed")
+      end
+    end
+
+    private def stream(prompt : Array(Azu::AI::Message)) : Nil
+      state = "done"
+      begin
+        Azu::AI.stream(prompt, system: system, model: @answer.model, max_tokens: 2048, handle: @handle) do |piece|
+          @held += piece
+          release if @held.size >= (@kept.empty? ? FIRST : NEXT) || !Settings.safety?
+        end
+      rescue Azu::AI::CutOff
+        state = "cut" # the longest answer: what came is good
+      rescue Azu::AI::Stopped
+        state = "stopped" # what was held back is not shown: it was not checked
+        @held = ""
+      end
+      release
+      finish(state)
+    rescue refused : Refused
+      instead(refused.message == "help" ? "help" : "blocked", refused.message == "help" ? HELP : BLOCKED)
+    end
+
+    private class Refused < Exception
+    end
+
+    # Checks what is held back, together with the end of what was shown, and shows it.
+    private def release : Nil
+      return if @held.empty?
+      case MessageSafety.new.call(tail + @held)
+      in .ok?
+        @kept += @held
+        shown = @tell.call("text", @held)
+        @held = ""
+        @handle.stop unless shown
+      in .help?
+        @handle.stop
+        raise Refused.new("help")
+      in .blocked?
+        @handle.stop
+        raise Refused.new("blocked")
+      in .unknown?
+        @handle.stop
+        raise Azu::AI::Unavailable.new("the safety check did not answer")
+      end
+    end
+
+    private def tail : String
+      @kept.size > SEEN ? @kept[-SEEN..] : @kept
+    end
+
+    private def instead(kind : String, text : String) : Nil
+      Conversations.end(@chat, @answer.id!, text, kind, 0_i64)
+      @tell.call(kind, text)
+    end
+
+    private def finish(state : String) : Nil
+      Conversations.end(@chat, @answer.id!, @kept, state, @handle.tokens_out)
+      @tell.call(state, Markdown.render(@kept))
+    end
+
+    private def system : String
+      text = "You are a helpful assistant made by a community. Answer in the language of the question. Say so when you are not sure."
+      own = @user.instructions.try { |sealed| Vault.open(Conversations.instructions_key(@user), sealed) }
+      own ? "#{text}\n\nWhat this person wants you to know:\n#{own}" : text
+    end
+  end
+end

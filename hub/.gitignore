@@ -16,3 +16,4 @@
 /.azu_console_*.cr
 /.azu_console.cr
 /node_modules/
+/storage/

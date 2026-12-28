@@ -10,6 +10,10 @@ class Agent
   property token_digest : String
   # The last four characters, to tell tokens apart on the page.
   property token_hint : String
+  # What this computer may do: "train", or "judge" for a maintainer's validator.
+  property kind : String?
+  # The key it signs its work with, set by its first piece of work and never changed.
+  property public_key : String?
   property last_used_at : Time?
   property revoked_at : Time?
   property created_at : Time?
@@ -17,7 +21,7 @@ class Agent
 
   belongs_to :user, User, foreign_key: :user_id
 
-  def initialize(@user_id : Int64, @name : String, @token_digest : String, @token_hint : String, @last_used_at : Time? = nil, @revoked_at : Time? = nil)
+  def initialize(@user_id : Int64, @name : String, @token_digest : String, @token_hint : String, @last_used_at : Time? = nil, @revoked_at : Time? = nil, @kind : String? = "train")
   end
 
   # The agent with this token digest, unless its person revoked it.
@@ -34,12 +38,18 @@ class Agent
     principal
   end
 
-  # Who calls when this agent does: the agent, acting for its person. Nil when the person is gone. If you give the
-  # person roles in `SessionPrincipal`, decide here whether an agent acting for them has the same ones.
+  # Who calls when this computer does: an agent acting for its person, with the scope of its kind. A judge's scope
+  # ends when its person stops being a maintainer.
   def principal : Azu::Auth::Agent?
     person = User.find?(user_id) || return
-    Azu::Auth::Agent.new("agent-#{id}", name,
-      delegator: Azu::Auth::Identity.new(person.id.to_s, person.email), supervisor: person.email)
+    scope = kind == "judge" ? "judge" : "train"
+    return if scope == "judge" && !person.maintainer?
+    Azu::Auth::Agent.new("agent-#{id}", name, permissions: [scope, "files"], delegator: person.principal)
+  end
+
+  # The computer behind a principal, or nil.
+  def self.of(principal : Azu::Auth::Principal) : Agent?
+    principal.id.lchop?("agent-").try(&.to_i64?).try { |id| find?(id) }
   end
 
   # Notes when the agent last called, at most once a minute. It writes this one column: saving the whole record could

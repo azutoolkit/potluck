@@ -72,8 +72,10 @@ end
 
 require "./mailers/**"
 require "./models/**"
+require "./policies/**"
 require "./requests/**"
 require "./validators/**"
+require "./ai/**"
 require "./services/**"
 require "./runs/**"
 require "./components/**"
@@ -82,3 +84,5 @@ require "./channels/**"
 require "./responses/**"
 require "./pages/**"
 require "./endpoints/**"
+
+Potluck::ModelRouter.install
