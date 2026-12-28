@@ -140,6 +140,8 @@ describe Potluck::Answerers do
     agent = computer('a')
     Answerers.report(center, [there('a', '1')], [key('a')])
     Answerers.report(center, [] of Answerers::There, [] of String)
+    # Connected again, but its model is not there yet.
+    Answerers.report(center, [Answerers::There.from_json({owner: key('a'), node: key('2'), models: [] of String}.to_json)], [key('a')])
     spawn do
       sleep 300.milliseconds
       Answerers.report(center, [there('a', '2')], [key('a')])

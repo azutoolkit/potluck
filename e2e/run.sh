@@ -19,4 +19,4 @@ bin/worker --worker > "$BLOBS_DIR/worker.log" 2>&1 & worker=$!
 trap 'kill $server $worker 2>/dev/null || true; wait $server $worker 2>/dev/null || true; rm -rf "$BLOBS_DIR"' EXIT
 for _ in $(seq 40); do curl -sf "http://localhost:$PORT/health" > /dev/null && break; sleep 0.5; done
 export HUB="http://localhost:$PORT" GRANT='bin/maintainer "$1" "$2"'
-node ../e2e/run.mjs || { tail -n 40 "$BLOBS_DIR"/*.log; exit 1; }
+node ../e2e/run.mjs || { tail -n 40 "$BLOBS_DIR"/*.log; echo "--- warnings"; grep -hE " (WARN|ERROR) |potluck\." "$BLOBS_DIR"/*.log | tail -n 40; exit 1; }

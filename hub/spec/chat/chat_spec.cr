@@ -25,7 +25,7 @@ end
 describe Potluck::Vault do
   it "opens what it sealed, in the same chat only, and sees a change" do
     sealed = Potluck::Vault.seal(1_i64, "grüße 🍲")
-    sealed.should_not contain("gr")
+    Base64.decode_string(sealed).should_not contain("grüße")
     Potluck::Vault.open(1_i64, sealed).should eq("grüße 🍲")
     Potluck::Vault.seal(1_i64, "grüße 🍲").should_not eq(sealed)
     expect_raises(Potluck::Vault::Broken) { Potluck::Vault.open(2_i64, sealed) }

@@ -212,7 +212,15 @@ try {
     await talk.getByLabel("Your message").fill(text);
     await talk.getByRole("button", { name: "Send", exact: true }).click();
     const body = talk.locator("[data-answer]").nth(before).locator("[data-body]");
-    await until("an answer", async () => (await body.count()) && (await body.innerText()).trim() && (await talk.locator("[data-stop]").isHidden()), 90);
+    const note = async () => (await talk.locator("[data-answer]").nth(before).locator("[data-note]").allInnerTexts()).join(" ").trim();
+    const asked = Date.now();
+    await until("an answer", async () => {
+      assert.ok(!/No answer came/.test(await note()), `no answer after ${Date.now() - asked} ms, to: ${text}`);
+      return (await body.count()) && (await body.innerText()).trim() && (await talk.locator("[data-stop]").isHidden());
+    }, 100).catch(async (error) => {
+      if (SHOTS) await shot(talk, "chat-failed");
+      throw new Error(`${error.message}. The page says: ${await talk.locator("main").innerText()}`);
+    });
     return (await body.innerText()).trim();
   };
   assert.match(await ask("what did ana bring to the park?"), /and we share the/);

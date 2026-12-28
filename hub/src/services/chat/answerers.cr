@@ -68,7 +68,8 @@ module Potluck
     def self.report(center : ::Agent, there : Array(There), let_in : Array(String) = [] of String) : Nil
       @@lock.synchronize do
         closed = let_in.empty? && !@@let_in.empty?
-        @@closed_at = closed ? now : (there.empty? ? @@closed_at : nil)
+        # A computer is connected a moment before its model is there.
+        @@closed_at = closed ? now : (there.all?(&.models.empty?) ? @@closed_at : nil)
         @@let_in = let_in.to_set
       end
       change(center, {:mesh_seen_at => now} of Symbol => DB::Any)
