@@ -32,6 +32,12 @@ and Python 3.11 or newer on Linux.
 python3 -m venv .venv && . .venv/bin/activate && pip install ./trainer
 ```
 
+Keep the secrets in `hub/.env`, which Git ignores. Without them, chats cannot be read after a restart.
+
+```bash
+for name in CSRF_SECRET SESSION_SECRET CHAT_SECRET; do echo "$name=$(openssl rand -hex 32)"; done > hub/.env
+```
+
 ```bash
 cd hub && shards install && azu db:setup && azu serve
 ```

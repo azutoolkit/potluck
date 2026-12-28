@@ -9,6 +9,7 @@ export AI_PROVIDER=custom AI_MODEL=auto AI_URL=http://127.0.0.1:4103/v1 CHAT_MOD
 export AUTH_THROTTLE_REGISTER=1000 AUTH_THROTTLE_LOGIN=1000 AUTH_THROTTLE_ADDRESS=1000
 export CHAT_SECRET=${CHAT_SECRET:-$(openssl rand -hex 32)} SESSION_SECRET=${SESSION_SECRET:-$(openssl rand -hex 32)}
 BLOBS_DIR=$(mktemp -d); export BLOBS_DIR
+mkdir -p bin
 for program in server worker migrate maintainer; do
   [ -n "${SKIP_BUILD:-}" ] || crystal build "src/$program.cr" -o "bin/$program"
 done

@@ -84,3 +84,27 @@ jobs:
       - run: cd e2e && npm install --no-save playwright && npx playwright install --with-deps chromium
       - run: cd hub && shards install
       - run: e2e/run.sh
+
+  image:
+    runs-on: ubuntu-latest
+    services: *services
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t potluck-hub hub
+      - name: It migrates, starts and answers, and refuses to start without a safety model
+        run: |
+          set -eu
+          for name in CSRF_SECRET SESSION_SECRET CHAT_SECRET; do echo "$name=$(openssl rand -hex 32)"; done > settings
+          echo "DATABASE_URL=postgres://postgres:postgres@localhost:5432/hub_test_db" >> settings
+          echo "REDIS_URL=redis://localhost:6379" >> settings
+          docker run --rm --network host --env-file settings potluck-hub ./migrate
+          if timeout 20 docker run --rm --network host --env-file settings potluck-hub > unsafe.log 2>&1; then exit 1; fi
+          grep -q "SAFETY_MODEL and SAFETY_URL must be set" unsafe.log || { cat unsafe.log; exit 1; }
+          echo "SAFETY_MODEL=guard" >> settings
+          echo "SAFETY_URL=http://127.0.0.1:4102/v1" >> settings
+          docker run -d --name hub --network host --env-file settings potluck-hub
+          docker run -d --name worker --network host --env-file settings potluck-hub ./worker --worker
+          for _ in $(seq 30); do curl -sf http://localhost:4000/health && break; sleep 1; done
+          curl -sf http://localhost:4000/ | grep -q "belongs to" || { docker logs hub; exit 1; }
+          docker exec hub sh -c "touch storage/blobs/x && rm storage/blobs/x"
+          test "$(docker inspect -f '{{.State.Running}}' worker)" = true || { docker logs worker; exit 1; }
