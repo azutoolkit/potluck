@@ -32,6 +32,12 @@ jobs:
         env:
           POTLUCK_TEST_PROGRAM: "1"
 
+  mac-look:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 trainer/look/mac.py
+
   mac:
     runs-on: macos-15 # Apple Silicon
     defaults:
