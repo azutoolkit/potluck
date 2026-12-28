@@ -15,7 +15,7 @@ module Potluck
       maintain = docker ? "docker compose run --rm maintain" : "potluck maintain #{address}"
       steps = [
         Step.new(::User.where(role: "maintainer").count > 1, "A second maintainer", "Runs and models need two people. On the server, this prints a link for the other one:", invite),
-        Step.new(calling?("judge"), "Judging", "One command judges the work, connects the computers that answer, and answers chats itself. It runs beside the hub:", maintain),
+        Step.new(calling?("judge"), "Judging", "One command judges the work, connects the computers that answer, and answers chats itself. It runs beside the hub. Another maintainer can start `potluck judge` to help:", maintain),
         Step.new(::TrainingRun.where { id > 0 }.count > 0, "A first run", "This makes a tiny run to try everything, and proposes it. Then the other maintainer approves it here. Use the computer that judges, because the hidden test stays on it:", example),
         Step.new(answers?, "Somebody who answers chats", "Set AI_URL to a server of the hub's own, or MESH_URL to let members' computers answer. The README says how."),
       ]

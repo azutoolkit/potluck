@@ -19,6 +19,8 @@ class Contribution
   property loss_e6 : Int64
   property scale_e6 : Int64
   property audited : Bool
+  # The maintainer whose computer did the work again, when it was not the run's own judge.
+  property repeated_by : Int64?
   property created_at : Time?
   property updated_at : Time?
 

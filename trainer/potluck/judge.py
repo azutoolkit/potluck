@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import random
 import statistics
 from collections import defaultdict
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from .engine import Engine
 from .job import Job
@@ -55,6 +57,7 @@ class Verdict:
     loss_e6: int | None = None  # the hidden test with only this contribution added
     audited: bool = False
     scale_e6: int = 0  # its part of the merged model
+    repeat: str | None = None  # the file of another maintainer's computer that did the work again, if that showed it
 
 
 @dataclass
@@ -95,23 +98,106 @@ def shares(job: Job, parts: list[tuple[str, str, int]]) -> dict[str, int]:
     return {id_: int(1e6 * weight[account] * examples / by_account[account]) for id_, account, examples in parts}
 
 
-def stands_out(like: list[list[float]], proven: set[int]) -> int | None:
-    """The piece that agrees least with the others, if that is so little that its work must be done again. *like* is the
-    cosine of each with each. Those in *proven* were done again already, and the others must agree with them too: a
-    majority of cheats agrees with itself."""
-    everybody = range(len(like))
+class Helpers:
+    """Other maintainers' computers that do work again. Without any, the judge does all of it."""
+
+    def ask(self, submissions: list[Submission]) -> None:
+        """Lets them begin. The judge goes on with something else meanwhile."""
+
+    def done(self) -> dict[str, tuple[str, str]]:
+        """What they handed in so far: for the id of the piece, the hash of their file and the person it is from."""
+        return {}
+
+
+class Arrived(Exception):
+    """Somebody else's result came while this computer was doing the same work."""
+
+
+@dataclass
+class Again:
+    """Does work again to see whether it was done as agreed, with the help of others.
+
+    Another computer's file counts only when it shows that the work is good. Before work is refused, this computer does it
+    itself. Some of the good ones it does itself as well: somebody could send the piece back and call it a repeat."""
+
+    # The change that the work should have made. It calls the second one after each step.
+    train: Callable[[Submission, Callable[..., None]], Tensors]
+    read: Callable[[str], Tensors]  # the change in somebody's file
+    helpers: Helpers = field(default_factory=Helpers)
+    sample: float = 0.1  # how many of the others' results this computer checks
+    chance: random.Random = field(default_factory=random.SystemRandom)
+    lied: set[str] = field(default_factory=set)  # whose results do not count any more
+    say: Callable[[str], None] = lambda line: None
+
+    def fits(self, submission: Submission, change: Tensors) -> tuple[bool, str | None]:
+        """Whether the work is good, and the file of the other computer that showed it."""
+        sha, by = self._result(submission)
+        if not sha:
+
+            def look(*_) -> None:
+                if self._result(submission)[0]:
+                    raise Arrived
+
+            try:
+                return self._good(submission, change, look), None
+            except Arrived:
+                sha, by = self._result(submission)
+        if self._same(change, sha):
+            return self._shown(submission, change, sha, by)
+        return self._good(submission, change), None
+
+    def _result(self, submission: Submission) -> tuple[str, str]:
+        sha, by = self.helpers.done().get(submission.id, ("", ""))
+        return (sha, by) if by not in self.lied and by != submission.account else ("", "")
+
+    def _good(self, submission: Submission, change: Tensors, on_step: Callable[..., None] = lambda *_: None) -> bool:
+        return cosine(change, self.train(submission, on_step)) >= AUDIT_MATCH
+
+    def _shown(self, submission: Submission, change: Tensors, sha: str, by: str) -> tuple[bool, str | None]:
+        if self.chance.random() >= self.sample or self._good(submission, change):
+            return True, sha
+        self.lied.add(by)
+        self.say(f"{by} says that {submission.id} is good work, and it is not. Their results do not count any more")
+        return False, None
+
+    def _same(self, change: Tensors, sha: str) -> bool:
+        try:
+            return cosine(change, self.read(sha)) >= AUDIT_MATCH
+        except (Malformed, BlobError):
+            return False
+
+
+def standing_out(like: list[list[float]], proven: set[int]) -> list[int]:
+    """The pieces that agree so little with the others that their work must be done again. First the oddest, then what would
+    still stand out without it, and so on. *like* is the cosine of each with each. Those in *proven* were done again already,
+    and the others must agree with them too: a majority of cheats agrees with itself."""
+    left, odd = list(range(len(like))), []
 
     def agrees(one: int, others: list[int]) -> float:
         size = sum(like[a][b] for a in others for b in others)
         return sum(like[one][other] for other in others) / size**0.5 if size > 0 else 0.0
 
-    usual = [agrees(one, [other for other in everybody if other != one]) for one in everybody]
-    limit = max(ELSEWHERE, statistics.median(usual) * LESS_THAN_USUAL)
-    open_ = [one for one in everybody if one not in proven]
-    found = [(usual[one], one) for one in open_ if usual[one] < limit]
-    if proven:
-        found += [(match, one) for one in open_ if (match := agrees(one, sorted(proven))) < ELSEWHERE]
-    return min(found)[1] if found else None
+    while left:
+        usual = {one: agrees(one, [other for other in left if other != one]) for one in left}
+        limit = max(ELSEWHERE, statistics.median(usual.values()) * LESS_THAN_USUAL)
+        open_ = [one for one in left if one not in proven]
+        found = [(usual[one], one) for one in open_ if usual[one] < limit]
+        if proven:
+            found += [(match, one) for one in open_ if (match := agrees(one, sorted(proven))) < ELSEWHERE]
+        if not found:
+            break
+        odd.append(min(found)[1])
+        left.remove(odd[-1])
+    return odd
+
+
+def waiting_first(helpers: Helpers, submissions: list[Submission]):
+    """Gives the pieces that others have finished before those that this computer has to do itself: by then more are done."""
+    left = list(submissions)
+    while left:
+        done = helpers.done()
+        # From the end, because the others begin at the start of the list.
+        yield left.pop(next((at for at, item in enumerate(left) if item.id in done), -1))
 
 
 def judge(
@@ -123,9 +209,12 @@ def judge(
     fetch,
     hidden: list[str],
     audit=lambda submission: False,
+    helpers: Helpers | None = None,
+    **more,
 ) -> Result:
     """Checks every submission of a round and merges the good ones. *fetch* gives a file by its hash, *hidden* are the
-    test texts that contributors never see, and *audit* says whose work is done again to compare."""
+    test texts that contributors never see, and *audit* says whose work is done again to compare.
+    *helpers* are other computers that can do that, and *more* goes to `Again`."""
     job = engine.job
     start = read(fetch(start_sha), engine.adapter())
     before = engine.loss(start, hidden)
@@ -176,9 +265,15 @@ def judge(
         else:
             seen.append(submission)
 
-    def same_again(submission: Submission) -> bool:
-        again = subtract(engine.train(start, round_, submission.shard), start)
-        return cosine(changes[submission.id], again) >= AUDIT_MATCH
+    again = Again(
+        lambda submission, on_step: subtract(engine.train(start, round_, submission.shard, on_step), start),
+        lambda sha: subtract(read(fetch(sha), start), start),
+        helpers or Helpers(),
+        **more,
+    )
+    # Drawn before the hidden test, so that the others can work while this computer is busy with it.
+    drawn = [submission for submission in seen if audit(submission)]
+    again.helpers.ask(drawn)
 
     accepted: list[Submission] = []
     for submission in seen:
@@ -187,24 +282,34 @@ def judge(
         if loss > before * WORSE_ALONE:
             reject(submission, "made_it_worse", e6(loss))
             continue
-        audited = bool(audit(submission))
-        if audited and not same_again(submission):
-            reject(submission, "failed_audit", e6(loss), True)
-            continue
-        verdicts[submission.id] = Verdict(submission.id, True, "accepted", e6(loss), audited)
+        verdicts[submission.id] = Verdict(submission.id, True, "accepted", e6(loss))
         accepted.append(submission)
+
+    def do_again(submission: Submission) -> None:
+        verdict, trusted = verdicts[submission.id], len(again.lied)
+        good, verdict.repeat = again.fits(submission, changes[submission.id])
+        if good:
+            verdict.audited = True
+        else:
+            reject(submission, "failed_audit", verdict.loss_e6, True)
+            accepted.remove(submission)
+        if len(again.lied) > trusted:
+            # What the same person said about others in this round is worth nothing either.
+            done = again.helpers.done()
+            for other in [item for item in accepted if verdicts[item.id].repeat and done.get(item.id, ("", ""))[1] in again.lied]:
+                do_again(other)
+
+    for submission in waiting_first(again.helpers, [submission for submission in drawn if submission in accepted]):
+        do_again(submission)
 
     # Whose work points elsewhere does not lose it for that. It is done again, and that decides.
     while accepted:
         table = [[like[row[one.id]][row[other.id]] for other in accepted] for one in accepted]
-        odd = stands_out(table, {number for number, item in enumerate(accepted) if verdicts[item.id].audited})
-        if odd is None:
+        odd = standing_out(table, {number for number, item in enumerate(accepted) if verdicts[item.id].audited})
+        if not odd:
             break
-        if same_again(accepted[odd]):
-            verdicts[accepted[odd].id].audited = True
-        else:
-            reject(accepted[odd], "failed_audit", verdicts[accepted[odd].id].loss_e6, True)
-            accepted.pop(odd)
+        again.helpers.ask([accepted[number] for number in odd[1:]])  # this computer begins with the oddest
+        do_again(accepted[odd[0]])
 
     def merge(items: list[Submission]) -> tuple[dict[str, int], Tensors, float]:
         scales = shares(job, [(item.id, item.account, item.examples) for item in items])

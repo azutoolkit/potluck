@@ -3,9 +3,9 @@ require "../support/world"
 private def waiting_model : ReleasedModel
   run = World.running(shards: 1)
   work = World.work(run, World.computer(World.user)[0], World::Key.new, "a")
-  Potluck::Rounds.next_round
-  Potluck::Rounds.close(run.slug, 1, [World.verdict(work)], run.adapter, 2_i64, 1_i64, true)
-  Potluck::Rounds.finish(run.slug, World.file("test"), World::SALT)
+  Potluck::Rounds.next_round(run.proposer_id)
+  Potluck::Rounds.close(run.proposer_id, run.slug, 1, [World.verdict(work)], run.adapter, 2_i64, 1_i64, true)
+  Potluck::Rounds.finish(run.proposer_id, run.slug, World.file("test"), World::SALT)
 end
 
 describe Potluck::Releases do

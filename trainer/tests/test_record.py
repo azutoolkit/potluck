@@ -142,7 +142,7 @@ def test_a_judge_skips_runs_whose_test_is_elsewhere(tmp_path):
             return {"waiting": True, "run": left[0], "state": "judging"} if left else {"waiting": False}
 
     said, home = [], Home("https://hub.example", tmp_path)
-    judge = Validator(Asked(), home, Blobs(home.blobs_folder), 0.1, said.append)
+    judge = Validator(Asked(), home, Blobs(home.blobs_folder), 0.1, said.append, only_mine=True)
     assert [judge.once() for _ in range(4)] == [True, True, False, False]
     assert len(said) == 2
     assert "theirs: skipped" in said[0]

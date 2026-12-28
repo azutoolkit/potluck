@@ -6,7 +6,7 @@ import pickle
 import pytest
 import torch
 
-from potluck.judge import Submission, judge, stands_out
+from potluck.judge import Submission, judge, standing_out
 from potluck.local import Contributor
 from potluck.record import public_key, sign
 from potluck.tensors import cosine, dump, likeness, read
@@ -158,11 +158,11 @@ def test_who_stands_out():
         return (rows @ rows.T).tolist()
 
     good, near, bad = (1.0, 0.3, 0.0), (1.0, 0.0, 0.3), (-1.0, 0.1, 0.0)
-    assert stands_out(table(good, near), set()) is None
-    assert stands_out(table(good, near, bad), set()) == 2
-    assert stands_out(table(good, near, bad), {2}) in (0, 1)  # the odd one was right, so the others are asked
-    assert stands_out(table(good, near, bad), {0, 1, 2}) is None
-    assert stands_out(table(good), set()) == 0
+    assert standing_out(table(good, near), set()) == []
+    assert standing_out(table(good, near, bad), set()) == [2]
+    assert standing_out(table(good, near, bad), {2}) in ([0, 1], [1, 0])  # the odd one was right, so the others are asked
+    assert standing_out(table(good, near, bad), {0, 1, 2}) == []
+    assert standing_out(table(good), set()) == [0]
 
 
 def test_likeness_is_the_cosine_of_each_with_each():

@@ -13,12 +13,14 @@ from .engine import Engine, read_texts, unpack_base
 from .home import Home
 from .hub import Hub, HubError, Say
 from .job import Job
-from .judge import Submission, judge
+from .judge import Helpers, Submission, judge
 from .onefile import NotPossible, one_file
 from .record import sha256
+from .sandbox import NoSandbox
 from .store import Blobs
 from .tensors import dump, read
 from .verify import commitment
+from .worker import Limits, Worker, on_battery
 
 
 def propose(hub: Hub, home: Home, blobs: Blobs, folder: Path, say: Say) -> str:
@@ -46,10 +48,63 @@ def propose(hub: Hub, home: Home, blobs: Blobs, folder: Path, say: Say) -> str:
     return run["slug"]
 
 
+class OtherJudges(Helpers):
+    """The judges of other maintainers, through the hub's list. If the list cannot be had, this computer does the work alone."""
+
+    LOOK_EVERY = 3.0  # seconds
+
+    def __init__(self, hub: Hub, blobs: Blobs, run: str, round_: int, limit: int, patience: float = 0):
+        self.hub, self.blobs, self.run, self.round, self.limit = hub, blobs, run, round_, limit
+        self.here: dict[str, tuple[str, str]] = {}
+        self.asked, self.looked, self.patience = False, 0.0, patience
+
+    def ask(self, submissions: list[Submission]) -> None:
+        if submissions:
+            self.asked = True
+            self._call(",".join(submission.id for submission in submissions))
+            till = time.monotonic() + self.patience
+            while time.monotonic() < till and not self.done():
+                time.sleep(0.5)
+
+    def done(self) -> dict[str, tuple[str, str]]:
+        if self.asked and time.monotonic() - self.looked > self.LOOK_EVERY:
+            self._call("")
+        return self.here
+
+    def _call(self, ids: str) -> None:
+        try:
+            told = self.hub.call("POST", "/agent/judging/repeats", {"run": self.run, "round": self.round, "ids": ids})
+            for item in told["repeats"]:
+                if item["sha256"] and item["id"] not in self.here:
+                    self.hub.fetch(item["sha256"], self.blobs, self.limit)
+                    self.here[item["id"]] = (item["sha256"], item["by"])
+        except (HubError, OSError):
+            pass
+        self.looked = time.monotonic()
+
+
 class Validator:
-    def __init__(self, hub: Hub, home: Home, blobs: Blobs, audits: float, say: Say):
+    def __init__(
+        self,
+        hub: Hub,
+        home: Home,
+        blobs: Blobs,
+        audits: float,
+        say: Say,
+        only_mine: bool = False,
+        limits: Limits | None = None,
+        patience: float = 0,
+    ):
         self.hub, self.home, self.blobs, self.audits, self.say = hub, home, blobs, audits, say
+        self.patience = patience
         self.engines: dict[str, Engine] = {}
+        self.lied: dict[str, set[str]] = {}  # for each run, whose repeats turned out to be made up
+        self.helper: Worker | None = None
+        if not only_mine:
+            try:
+                self.helper = Worker(hub, None, blobs, limits or Limits(), say)
+            except NoSandbox as problem:
+                say(f"This computer judges its own runs only, and does not repeat work for other maintainers: {problem}")
         self.not_here: set[str] = set()
         self.place = tempfile.TemporaryDirectory(prefix="potluck-judge-")
         self.chance = random.SystemRandom()
@@ -58,11 +113,11 @@ class Validator:
         self.not_here = {run for run in self.not_here if not self.home.secret(run)}
         due = self.hub.call("POST", "/agent/judging/next", {"skip": ",".join(sorted(self.not_here))})
         if not due["waiting"]:
-            return False
+            return self._help()
         run = due["run"]
         secret = self.home.secret(run)
         if not secret:
-            # Another maintainer's run, for the judge on their computer. It must not hold up the others.
+            # Proposed from another computer of the same person. It must not hold up the others.
             if run in self.not_here:
                 return False
             self.not_here.add(run)
@@ -79,6 +134,28 @@ class Validator:
         self._judge(due, read_texts(secret["test"].encode()))
         return True
 
+    def _help(self) -> bool:
+        """Does work of another maintainer's run again, for their judge. That needs no hidden test."""
+        if not self.helper or on_battery():
+            return False
+        work = self.hub.call("POST", "/agent/judging/take_repeat", {})
+        if not work["work"]:
+            return False
+        self.say(f"{work['run']}: round {work['round']}, doing piece {work['shard'] + 1} again for its judge")
+        try:
+            with self.helper.trained(work["run"], work["round"], work["shard"], work["start"]) as (_, result):
+                sha = sha256(result.read_bytes())
+                self.hub.upload(sha, result)
+            self.hub.call("POST", "/agent/judging/repeated", {"id": work["id"], "sha256": sha})
+        except HubError as error:
+            if error.status != 409:
+                raise
+            self.say("Its judge was faster, so this was not needed")
+        except RuntimeError as problem:
+            self.helper = None
+            self.say(f"{problem}. This computer repeats no work for others until it is started again")
+        return True
+
     def _judge(self, due: dict, hidden: list[str]) -> None:
         run, round_, start = due["run"], due["round"], due["start"]
         engine = self._engine(run, Job.read(due["job"]))
@@ -87,15 +164,20 @@ class Validator:
         works = [Submission(**work) for work in due["contributions"]]
         for work in works:
             self.hub.fetch(work.sha256, self.blobs, limit)
-        result = judge(engine, run, round_, start, works, self.blobs.get, hidden, lambda _: self.chance.random() < self.audits)
+        others = OtherJudges(self.hub, self.blobs, run, round_, limit, self.patience)
+        lied = self.lied.setdefault(run, set())
+        drawn = lambda _: self.chance.random() < self.audits  # noqa: E731
+        result = judge(engine, run, round_, start, works, self.blobs.get, hidden, drawn, others, lied=lied, say=self.say)
         adapter = self.blobs.put(dump(result.adapter)) if result.kept else start
         self.hub.upload(adapter, self.blobs.path(adapter))
         body = {"run": run, "round": round_, "verdicts": json.dumps([vars(verdict) for verdict in result.verdicts])}
         body |= {"adapter": adapter, "before_e6": result.before_e6, "after_e6": result.after_e6, "kept": result.kept}
         self.hub.call("POST", "/agent/judging/close", body)
         good = sum(verdict.accepted for verdict in result.verdicts)
+        helped = sum(verdict.repeat is not None for verdict in result.verdicts)
         self.say(
             f"{run}: round {round_}, {good} of {len(works)} accepted, loss {result.before_e6 / 1e6:.3f} to {result.after_e6 / 1e6:.3f}"
+            + (f", {helped} checked by other judges" if helped else "")
         )
 
     def _file(self, run: str, job: Job, adapter: str) -> str:

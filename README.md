@@ -114,6 +114,7 @@ potluck example real-run --slug real-run --base ./SmolLM2-135M-Instruct --licenc
 | `potluck export PAGE FOLDER` | Writes the trained model as an ordinary model folder |
 | `potluck serve HUB` | Answers chats with the released models, for programs on this computer |
 | `potluck maintain HUB` | For maintainers: judges, connects the hub with the computers that answer, and answers chats, at once |
+| `potluck judge HUB` | For maintainers: only judges. For the runs of others it repeats a part of the work, which makes their rounds faster |
 | `potluck propose HUB FOLDER` | For maintainers: proposes a run |
 
 ## What is in here

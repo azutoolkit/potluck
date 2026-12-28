@@ -140,7 +140,9 @@ try {
 
   const visitor = await person("visitor");
   await visitor.goto(`${HUB}/training/${slug}`);
-  cli("ana", ["judge", HUB, "--rest", "0.5", "--audits", "0.3"], judge);
+  // Another maintainer's judge repeats work for this run. Ana's waits for it, because this training is over in a moment.
+  cli("ben-judges", ["judge", HUB, "--rest", "0.5"], await computer(ben, "judge"));
+  cli("ana", ["judge", HUB, "--rest", "0.5", "--audits", "0.7", "--patience", "20"], judge);
   const workers = trainers.map((token, at) => cli(["ben", "cleo", "dev"][at], ["join", HUB, "--threads", "1", "--rest", "0.5", ...(at === 1 ? ["--less-memory"] : [])], token));
   await allow(dev, workers[2]);
   say("Dev connected a computer without copying a token");
@@ -159,6 +161,12 @@ try {
 
   const checked = await run("visitor", ["verify", `${HUB}/training/${slug}`, "--audits", "1"]);
   assert.match(checked, /Everything fits/);
+  assert.match(checked, /repeats: \d+ pieces were done again by other maintainers/);
+  await visitor.goto(`${HUB}/training/${slug}`);
+  assert.ok(await visitor.getByText(`Repeated by Ben ${stamp}`).count(), "the page does not say who repeated work");
+  assert.ok(!(await visitor.locator("tr", { hasText: `Repeated by Ben ${stamp}` }).filter({ has: visitor.locator("td", { hasText: new RegExp(`^\\s*Ben ${stamp}\\s*$`) }) }).count()), "Ben repeated his own work");
+  await shot(visitor, "training-repeated");
+  say("another maintainer's computer repeated work, and the public page says so");
   say(`verified from outside:\n${checked.trim().replace(/^/gm, "        ")}`);
 
   await ana.page.goto(`${HUB}/chat`);

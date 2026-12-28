@@ -39,12 +39,39 @@ module Potluck
     validate skip, size: 0..10_000
   end
 
+  struct Judging::RepeatsRequest
+    include Azu::Request
+
+    getter run : String
+    getter round : Int32
+    @[Azu::Doc("The contributions to do again, with commas between them. Empty only asks how far they are")]
+    getter ids : String = ""
+
+    validate run, presence: true, size: 1..60
+    validate ids, size: 0..300_000
+  end
+
+  struct Judging::TakeRepeatRequest
+    include Azu::Request
+  end
+
+  struct Judging::RepeatedRequest
+    include Azu::Request
+
+    @[Azu::Doc("The contribution that was done again")]
+    getter id : String
+    getter sha256 : String
+
+    validate id, presence: true, size: 1..40
+    validate sha256, presence: true, match: /\A[0-9a-f]{64}\z/
+  end
+
   struct Judging::CloseRequest
     include Azu::Request
 
     getter run : String
     getter round : Int32
-    @[Azu::Doc("The verdicts as JSON text: a list of id, accepted, reason, loss_e6, audited, scale_e6")]
+    @[Azu::Doc("The verdicts as JSON text: a list of id, accepted, reason, loss_e6, audited, scale_e6, and repeat: the file of another judge that showed it")]
     getter verdicts : String
     getter adapter : String
     getter before_e6 : Int64

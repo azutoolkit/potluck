@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -69,6 +70,16 @@ class Worker:
 
     def work(self, lease: dict) -> None:
         run, round_, shard, start = lease["run"], lease["round"], lease["shard"], lease["start"]
+        with self.trained(run, round_, shard, start) as (job, result):
+            sha, examples = sha256(result.read_bytes()), len(job.lines(round_, shard))
+            self.hub.upload(sha, result, run)
+        signature = sign(self.key, statement(run, round_, shard, start, sha, examples))
+        body = {"run": run, "round": round_, "shard": shard, "sha256": sha, "examples": examples, "signature": signature}
+        self.say(f"Handed in as {self.hub.call('POST', '/agent/submit_contribution', body)['id']}")
+
+    @contextmanager
+    def trained(self, run: str, round_: int, shard: int, start: str):
+        """Trains one piece in the locked-in process, and gives the job and the file with the result."""
         proposal = self.hub.record(run)[0]["body"]
         job = Job.read(proposal["job"])
         needed = [*job.base.values(), job.data, start]
@@ -90,12 +101,7 @@ class Worker:
                 self.say("There was not enough memory. Trying again with less, now and from here on")
                 self.limits.less_memory = True
                 self._train(folder, job.steps, task | {"less_memory": True})
-            result = folder / "out.safetensors"
-            sha, examples = sha256(result.read_bytes()), len(job.lines(round_, shard))
-            self.hub.upload(sha, result, run)
-        signature = sign(self.key, statement(run, round_, shard, start, sha, examples))
-        body = {"run": run, "round": round_, "shard": shard, "sha256": sha, "examples": examples, "signature": signature}
-        self.say(f"Handed in as {self.hub.call('POST', '/agent/submit_contribution', body)['id']}")
+            yield job, folder / "out.safetensors"
 
     def _train(self, folder: Path, steps: int, task: dict) -> None:
         (folder / "task.json").write_text(json.dumps(task))

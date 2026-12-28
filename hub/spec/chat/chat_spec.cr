@@ -158,8 +158,8 @@ describe Potluck::Conversations do
     expect_raises(Potluck::Rounds::Refused) { Potluck::Conversations.ask(user, nil, "hello", "small") }
     run = World.running(shards: 1)
     work = World.work(run, World.computer(user)[0], World::Key.new, "a")
-    Potluck::Rounds.next_round
-    Potluck::Rounds.close(run.slug, 1, [World.verdict(work)], run.adapter, 1_i64, 1_i64, true)
+    Potluck::Rounds.next_round(run.proposer_id)
+    Potluck::Rounds.close(run.proposer_id, run.slug, 1, [World.verdict(work)], run.adapter, 1_i64, 1_i64, true)
     Potluck::Conversations.ask(user, nil, "hello", "small")
   ensure
     ENV.delete("CHAT_DAILY")

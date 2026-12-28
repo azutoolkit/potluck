@@ -7,7 +7,8 @@ Everybody trains a small add-on to an open model (LoRA), not the model itself, s
 1. The hub splits the data anew, from the run's seed. Anyone can work out who should have trained on what.
 2. A computer takes a piece for 30 minutes. If nothing comes, another one gets it.
 3. It trains from the round's starting point with the seed of its piece, signs the result and hands it in.
-4. When all pieces are in, or the round's time is over, a maintainer's judge takes them.
+4. When all pieces are in, or the round's time is over, the judge of the maintainer who proposed the run takes them. Other
+   maintainers' judges [help it](#several-computers-judge) with what is done again.
 
 ## How much memory it takes
 
@@ -94,6 +95,28 @@ Not measured: graphics cards, and data in which the pieces differ much from each
 SmolLM2-135M on 4 processor cores, 48 hidden texts, pieces of 50 steps that take a helper 58 s: judging took 20 s for 4 pieces, 33 s for 8
 and 62 s for 16, without audits. 95% of it is the hidden test. An audit takes as long as the piece did. With one in ten done again, that
 is about 5 to 6 helpers as fast as the judge before judging takes longer than training (calculated, not timed).
+
+### Several computers judge
+
+Doing work again needs no hidden test. So `potluck judge` and `potluck maintain` on other maintainers' computers do it for the
+run's own judge, in the same locked-in process as a member's training. `--only-mine` turns that off. The judge draws the pieces first,
+and scores all of them on the hidden test while the others train. What is not back by then it does itself, so nothing gets slower when
+nobody helps or a computer goes away.
+
+**No other computer is believed.** It sends the file that came out, and the run's judge compares it with the piece:
+
+| The other computer | What happens |
+|---|---|
+| sends something else than the piece | The run's judge does the work itself before it refuses anybody |
+| sends the piece back and calls it a repeat | 1 in 10 of the good results are done once more. If one was made up, none of that person's count any more, until the judge is started again |
+| belongs to the person who handed the piece in | The hub does not give it out, and the judge would not count it |
+
+The record names who did the work again, with the file, and `potluck verify` compares these files. Only the computers of the maintainer
+who proposed a run can close its rounds.
+
+SmolLM2-135M, six pieces of 20 steps, two of them done again, each program with two processor cores: 103 s alone, 69 s with one
+other computer, and the same model to the last bit. When others do everything that is done again, scoring is left, and one judge can follow
+about 15 helpers as fast as itself (calculated). Not measured: computers that are really apart, and graphics cards.
 
 ## Is it as good as one computer?
 

@@ -18,12 +18,12 @@ module Potluck
     STRIKES = %w(duplicate failed_audit bad_signature malformed too_large no_work wrong_shard)
     MOST    = 3
 
-    record Verdict, id : String, accepted : Bool, reason : String, loss_e6 : Int64?, audited : Bool, scale_e6 : Int64 do
+    record Verdict, id : String, accepted : Bool, reason : String, loss_e6 : Int64?, audited : Bool, scale_e6 : Int64, repeat : String? = nil do
       include JSON::Serializable
       REASONS = STRIKES + %w(accepted made_it_worse)
 
       def problem? : Bool
-        accepted != (reason == "accepted") || !REASONS.includes?(reason) || !scale_e6.in?(0_i64..1_000_000_i64) || (!accepted && scale_e6 != 0)
+        accepted != (reason == "accepted") || !REASONS.includes?(reason) || !scale_e6.in?(0_i64..1_000_000_i64) || (!accepted && scale_e6 != 0) || (!repeat.nil? && !(accepted && audited))
       end
     end
 
@@ -145,9 +145,10 @@ module Potluck
     # --- the validator ---
 
     # A round that waits for its judge, now closed to contributors. The same one again until it is judged, so a
-    # validator that crashed goes on. A round whose time is over is judged with what came in.
-    def self.next_round(skip : Array(String) = [] of String) : ::TrainingRun?
-      ::TrainingRun.where(status: "running").order(id: :asc).all.each do |candidate|
+    # validator that crashed goes on. A round whose time is over is judged with what came in. Only for computers of the
+    # person who proposed the run: the hidden test is there.
+    def self.next_round(judge : Int64, skip : Array(String) = [] of String) : ::TrainingRun?
+      ::TrainingRun.where(status: "running", proposer_id: judge).order(id: :asc).all.each do |candidate|
         next if skip.includes?(candidate.slug)
         due = change(candidate.id!) do |run|
           run.round_state = "ready" if run.round_state == "open" && over?(run)
@@ -166,15 +167,20 @@ module Potluck
       false
     end
 
-    def self.close(slug : String, round : Int32, verdicts : Array(Verdict), adapter : String, before_e6 : Int64, after_e6 : Int64, kept : Bool) : Nil
+    def self.close(judge : Int64, slug : String, round : Int32, verdicts : Array(Verdict), adapter : String, before_e6 : Int64, after_e6 : Int64, kept : Bool) : Nil
       raise Refused.new("Upload the adapter first") unless Blobs.has?(adapter)
       change(find(slug).id!) do |run|
-        raise Refused.new("Round #{round} does not wait for a judge") unless run.running? && run.round == round && run.round_state == "judging"
+        judging!(run, judge, round)
         works = ::Contribution.where(training_run_id: run.id!, round: round).order(id: :asc).all
         check(works, verdicts)
+        repeats = Repeats.results(run)
+        unless verdicts.all? { |verdict| verdict.repeat.nil? || verdict.repeat == repeats[verdict.id]?.try(&.sha256) }
+          raise Refused.new("Nobody handed in this repeat", HTTP::Status::UNPROCESSABLE_ENTITY)
+        end
         raise Refused.new("A dropped round cannot change the model") if !kept && adapter != run.adapter
         by_id = verdicts.index_by(&.id)
-        works.each { |work| record(run, work, by_id[work.public_id]) }
+        works.each { |work| record(run, work, by_id[work.public_id], repeats[work.public_id]?) }
+        Repeats.clear(run)
         PublicRecord.append(run.slug, "round.closed", {round: round, adapter: adapter, before_e6: before_e6, after_e6: after_e6, kept: kept})
         run.adapter = adapter
         round < run.rounds ? open(run, round + 1) : (run.round_state = "finishing")
@@ -188,21 +194,33 @@ module Potluck
       raise Refused.new("The shares add up to more than all") if verdicts.sum(&.scale_e6) > 1_000_000
     end
 
-    private def self.record(run : ::TrainingRun, work : ::Contribution, verdict : Verdict) : Nil
+    # Only the judge of the run, and only while the round is judged.
+    def self.judging!(run : ::TrainingRun, judge : Int64, round : Int32) : Nil
+      raise Refused.new("Only the computer this run was proposed from can judge it", HTTP::Status::FORBIDDEN) unless run.proposer_id == judge
+      raise Refused.new("Round #{round} does not wait for a judge") unless run.running? && run.round == round && run.round_state == "judging"
+    end
+
+    private def self.record(run : ::TrainingRun, work : ::Contribution, verdict : Verdict, repeat : ::Repeat?) : Nil
       work.status = verdict.accepted ? "accepted" : "rejected"
       work.reason, work.loss_e6, work.scale_e6, work.audited = verdict.reason, verdict.loss_e6 || 0_i64, verdict.scale_e6, verdict.audited
-      work.save!
-      PublicRecord.append(run.slug, "contribution.judged", {
+      body = {
         id: verdict.id, accepted: verdict.accepted, reason: verdict.reason, loss_e6: verdict.loss_e6,
         audited: verdict.audited, scale_e6: verdict.scale_e6,
-      })
+      }
+      if repeat && verdict.repeat
+        work.repeated_by = repeat.user_id
+        body = body.merge({repeat: {sha256: repeat.sha256, by: ::User.find!(repeat.user_id).public_id!}})
+      end
+      work.save!
+      PublicRecord.append(run.slug, "contribution.judged", body)
     end
 
     # The hidden test is published, and the model waits for two maintainers.
-    def self.finish(slug : String, test : String, salt : String, file : String = "") : ::ReleasedModel
+    def self.finish(judge : Int64, slug : String, test : String, salt : String, file : String = "") : ::ReleasedModel
       raise Refused.new("Upload the test first") unless Blobs.has?(test)
       raise Refused.new("Upload the model's file first") unless file.empty? || Blobs.has?(file)
       change(find(slug).id!) do |run|
+        raise Refused.new("Only the computer this run was proposed from can end it", HTTP::Status::FORBIDDEN) unless run.proposer_id == judge
         raise Refused.new("This run is not at its end") unless run.running? && run.round_state == "finishing"
         raise Refused.new("This is not the test the run began with") unless Canonical.sha256("#{salt}:#{test}") == run.test_commitment
         PublicRecord.append(run.slug, "run.finished", {adapter: run.adapter, file: file, test: test, salt: salt})
@@ -261,7 +279,7 @@ module Potluck
     end
 
     # Runs the block with the run's row locked, saves the run, and gives what the block gave.
-    private def self.change(id : Int64, & : ::TrainingRun -> T) : T forall T
+    def self.change(id : Int64, & : ::TrainingRun -> T) : T forall T
       Potluck.atomically do
         run = ::TrainingRun.lock(:update).where(id: id).first || raise Refused.new("There is no such run", HTTP::Status::NOT_FOUND)
         result = yield run
