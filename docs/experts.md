@@ -4,7 +4,8 @@ Potluck is to become **one model with many experts in it**: everybody starts fro
 add-on (LoRA) for each topic, and each question switches on the add-on that fits. Before that is built, this page measures
 whether it is better than what Potluck does today, which is one add-on that learns everything.
 
-> **This is a very small model (135 million parameters) on processors. It says little about large models.**
+> **The answer so far: no.** With the hub's own choice, experts did worse than one add-on on both models that were tried (135 million
+> and 1.7 billion parameters), so they are not built. Both are small models, trained briefly. It says little about large ones.
 
 ## The rule, written before the run
 
@@ -167,3 +168,61 @@ without it, and from 1.92 to 1.16 in full precision. Potluck's own training does
 
 The fault was corrected, and the script now stops when an add-on does not learn. The rule, the data, the seeds, the questions and
 the settings are the same as before.
+
+## Results: the larger model
+
+**It did not pass either, so experts are not built.** Run on 28 and 29 December 2026 with SmolLM2-1.7B-Instruct, by the rule and
+the plan above, both committed before. The mean of the three seeds, and each seed in brackets.
+
+### The right expert against one add-on: missed, narrowly
+
+| Loss for each character, lower is better | Untrained | One add-on | The right expert | Better by | Seeds differ by |
+|---|---|---|---|---|---|
+| Maths | 0.348 | 0.2050 (0.2046, 0.2063, 0.2040) | 0.2048 (0.2045, 0.2052, 0.2046) | 0.0002 | 0.0024 |
+| Databases | 0.199 | 0.0782 (0.0765, 0.0794, 0.0787) | 0.0762 (0.0768, 0.0760, 0.0758) | 0.0020 | 0.0030 |
+| Science | 0.855 | 0.4420 (0.4498, 0.4416, 0.4346) | 0.4303 (0.4300, 0.4345, 0.4266) | 0.0116 | 0.0152 |
+| General | 0.525 | 0.4642 (0.4657, 0.4639, 0.4630) | 0.4622 (0.4608, 0.4636, 0.4622) | 0.0020 | 0.0028 |
+| **Average** | 0.482 | **0.2973** | **0.2933** | **0.0040** | **0.0041** |
+
+| Right answers | Untrained | One add-on | The right expert | Better by | Seeds differ by |
+|---|---|---|---|---|---|
+| Maths | 43.5 % | 54.3 % (55.5, 53.5, 54.0) | 51.7 % (49.5, 56.0, 49.5) | -2.7 % | 6.5 % |
+| Databases | 0.5 % | 23.2 % (24.0, 21.0, 24.5) | 26.2 % (27.5, 22.5, 28.5) | 3.0 % | 6.0 % |
+| Science | 50.5 % | 66.8 % (68.5, 68.0, 64.0) | 65.7 % (69.5, 60.5, 67.0) | -1.2 % | 9.0 % |
+| **Average** | 31.5 % | **48.1 %** | **47.8 %** | **-0.3 %** | **2.5 %** |
+
+The right expert had the lower loss on all four parts, but on none by more than the seeds differ. On average the gain is 0.00398 and
+had to be more than 0.00408. That is very close, and it is the best case: no choice can be right more often than always.
+
+### The hub's own choice against one add-on: failed
+
+This one decides.
+
+| Loss for each character | One add-on | The right expert | The hub's choice | Choice better than one by | Seeds differ by |
+|---|---|---|---|---|---|
+| Maths | 0.2050 | 0.2048 | 0.2070 (0.2067, 0.2077, 0.2066) | -0.0020 | 0.0024 |
+| Databases | 0.0782 | 0.0762 | 0.0762 (0.0768, 0.0760, 0.0758) | 0.0020 | 0.0030 |
+| Science | 0.4420 | 0.4303 | 0.4668 (0.4655, 0.4703, 0.4645) | -0.0248, clearly worse | 0.0152 |
+| General | 0.4642 | 0.4622 | 0.4640 (0.4627, 0.4657, 0.4637) | 0.0002 | 0.0030 |
+| **Average** | **0.2973** | **0.2933** | **0.3035** | **-0.0061** | **0.0041** |
+
+Right answers, with the hub's choice: maths 52.0 %, databases 26.2 %, science 64.5 %, on average 47.6 % against 48.1 % for the one
+add-on. The seeds differ by 2.8 %.
+
+The choice sent every question where it had sent it for the small model, so its table there holds here too. The reason is also the
+same: the 36 science questions that went elsewhere had a loss of 0.601, against 0.420 with their own expert and 0.448 with the one
+add-on. The questions that were sent right have exactly the scores they had before.
+
+### Looked at afterwards, again
+
+With the add-on that learned everything as General, the average loss is 0.2966 against 0.2973: better by 0.0007 while the seeds
+differ by 0.0041. As said before the run, this decides nothing. It would not pass either.
+
+### What both models say together
+
+- Training helped much, on both models. Splitting the same training over experts added little: at best 1.8 % less loss on the small
+  model and 1.3 % on the larger one, if every question reached the right expert.
+- A wrong choice cost more than a right one gained, on both models. So the hub's choice lost, by 0.0061 each time.
+- The larger model starts low on maths, so it may have seen these maths questions before. That would hold for both sides of the
+  comparison, but it leaves less for a maths expert to add. Not checked.
+- Still not measured: longer training, more or other topics, topics that get in each other's way, other languages, other models.
