@@ -79,6 +79,9 @@ python trainer/experiments/experts.py FOLDER run
 python trainer/experiments/experts.py FOLDER report
 ```
 
+The hub's choice is scored with `choose --picks FILE` before `report`. The file names, for each part, the expert that each hidden
+question goes to: `{"maths": ["maths", "general", ...], ...}`. The file that was used is not kept here.
+
 ## Results: the small model
 
 ### The right expert against one add-on: passed, narrowly
@@ -107,7 +110,8 @@ choice between them.
 
 ### The hub's own choice against one add-on
 
-The hub compares the words of a question with 300 public examples of each expert (`hub/src/services/chat/experts.cr`) and leaves
+The hub compares the words of a question with 300 public examples of each expert (`hub/src/services/chat/experts.cr`, taken out
+again because experts are not built; commit 11410b4 has it) and leaves
 it with General unless another expert is clearly likelier. The examples come from what the experts may learn from. The way of
 counting and the margin of 5 were chosen on 400 other questions of each part from there, and were committed before the choice saw
 a hidden question.
