@@ -51,7 +51,25 @@ decides.
 result. Database questions come with their tables, which makes them easy to recognise. The model may have seen some of this
 public data before.
 
+## A larger model: written before the run
+
+The same comparison once more with **SmolLM2-1.7B-Instruct** (Apache-2.0), which is 12.6 times as large. This part was committed
+before any add-on for it was trained.
+
+Only the model changes. The data, the examples of each seed, the 200 hidden questions of each part, the number of steps, the
+settings, the seeds and the rule above are the same. So is the hub's choice: it does not depend on the model, and it is not changed.
+
+- First the right expert is compared with the one add-on, then the hub's choice. The second one decides, as before.
+- If it passes, experts help with this model, and the small model's result stands beside it. If not, experts are not built.
+- The variant "looked at afterwards" is reported again, and again decides nothing.
+- No other size is tried in between, and none of the numbers is looked at before all three seeds are done.
+
+**Known weak points.** The hidden questions were used once before, for the small model; nothing was tuned on them. A second try
+gives chance a second opportunity, so a narrow pass is worth less than a clear one.
+
 ## Repeat it
+
+The small model; for the larger one, take another folder and `fetch --model 1.7B`. It needs 12 GB of memory.
 
 ```bash
 pip install pyarrow
@@ -60,7 +78,7 @@ python trainer/experiments/experts.py FOLDER run
 python trainer/experiments/experts.py FOLDER report
 ```
 
-## Results
+## Results: the small model
 
 ### The right expert against one add-on: passed, narrowly
 

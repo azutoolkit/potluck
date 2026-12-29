@@ -16,6 +16,7 @@ import hashlib
 import json
 import random
 import re
+import shutil
 import statistics
 import time
 import urllib.request
@@ -23,13 +24,18 @@ from pathlib import Path
 
 import torch
 
+from potluck import memory
 from potluck.engine import Engine
 from potluck.job import Job
 from potluck.tensors import dump, read
 from potluck.tiny import TARGETS
 
 HUGGING_FACE = "https://huggingface.co"
-MODEL = "HuggingFaceTB/SmolLM2-135M-Instruct/resolve/12fd25f77366fa6b3b4b768ec3050bf629380bac"
+MODELS = {  # one family with one way of writing, so the examples and the hidden questions are the same for all of them
+    "135M": "HuggingFaceTB/SmolLM2-135M-Instruct/resolve/12fd25f77366fa6b3b4b768ec3050bf629380bac",
+    "360M": "HuggingFaceTB/SmolLM2-360M-Instruct/resolve/a10cc1512eabd3dde888204e902eca88bddb4951",
+    "1.7B": "HuggingFaceTB/SmolLM2-1.7B-Instruct/resolve/31b70e2e869a7173562077fd711b654946d38674",
+}
 MODEL_FILES = [
     "config.json",
     "generation_config.json",
@@ -67,15 +73,20 @@ ROUNDS, BATCH = 4, 8
 # --- data ---
 
 
-def fetch(folder: Path) -> None:
-    wanted = {folder / "base" / name: f"{MODEL}/{name}" for name in MODEL_FILES}
+def _sha(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def fetch(folder: Path, model: str) -> None:
+    wanted = {folder / "base" / name: f"{MODELS[model]}/{name}" for name in MODEL_FILES}
     wanted |= {folder / "data" / name: path for name, path in DATA_FILES.items()}
     for path, address in wanted.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
-            with urllib.request.urlopen(f"{HUGGING_FACE}/{address}", timeout=300) as answer:  # noqa: S310
-                path.write_bytes(answer.read())
-        print(hashlib.sha256(path.read_bytes()).hexdigest()[:16], path.name)
+            with urllib.request.urlopen(f"{HUGGING_FACE}/{address}", timeout=300) as answer, path.open("wb") as out:  # noqa: S310
+                shutil.copyfileobj(answer, out)
+        print(_sha(path)[:16], path.name)
 
 
 def _rows(folder: Path, name: str) -> list[dict]:
@@ -180,7 +191,7 @@ def lessons(folder: Path, texts: Texts, seed: int) -> dict[str, list[str]]:
 
 
 def engine(folder: Path, lines: list[str], steps: int, seed: int) -> Engine:
-    base = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (folder / "base").iterdir()}
+    base = {path.name: _sha(path) for path in (folder / "base").iterdir()}
     job = Job(
         base=base,
         data="0" * 64,
@@ -194,7 +205,15 @@ def engine(folder: Path, lines: list[str], steps: int, seed: int) -> Engine:
         lr_e6=1000,
         seed=seed,
     )
-    return Engine(job, folder / "base", lines, "cpu")
+    one = Engine(job, folder / "base", lines, "cpu", less_memory=True)
+    # Of the ways to save memory only the small layers are used, and as they are: quick() works with 16 bits anyway, so turning
+    # them into 32 first would cost time and change nothing.
+    one.model.gradient_checkpointing_disable()
+    one.model.config.use_cache = True
+    for module in one.model.modules():
+        if type(module) is memory.Linear:
+            module.__class__ = torch.nn.Linear
+    return one
 
 
 def quick():
@@ -211,14 +230,23 @@ def train(folder: Path, name: str, lines: list[str], steps: int, seed: int) -> N
     path.parent.mkdir(exist_ok=True)
     began, one = time.monotonic(), engine(folder, lines, steps, seed)
     state, seen = one.adapter(), []
+    half, losses = path.with_suffix(".unfinished"), path.with_suffix(".losses")
+    if losses.exists():  # a run that was stopped goes on after its last whole round, as if nothing had been
+        seen = json.loads(losses.read_text())
+        state = read(half.read_bytes(), state)
     with quick():
-        for round_ in range(1, ROUNDS + 1):
+        for round_ in range(len(seen) * ROUNDS // steps + 1, ROUNDS + 1):
             state = one.train(state, round_, 0, lambda step, loss: seen.append(loss))
+            losses.unlink(missing_ok=True)
+            half.write_bytes(dump(state))
+            losses.write_text(json.dumps(seen))
     first, last = statistics.mean(seen[:10]), statistics.mean(seen[-10:])
     print(f"{name} {seed}: {steps} steps, loss {first:.3f} to {last:.3f}, {time.monotonic() - began:.0f} s", flush=True)
     if last >= first:
         raise SystemExit("this add-on learned nothing, so there is nothing to compare")
     path.write_bytes(dump(state))
+    half.unlink()
+    losses.unlink()
 
 
 @torch.no_grad()
@@ -397,11 +425,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path)
     parser.add_argument("what", choices=["fetch", "run", "choose", "report"])
+    parser.add_argument("--model", choices=MODELS, default="135M", help="which model to fetch; every model needs its own folder")
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     parser.add_argument("--picks", type=Path)
     asked = parser.parse_args()
     if asked.what == "fetch":
-        fetch(asked.folder)
+        fetch(asked.folder, asked.model)
     elif asked.what == "run":
         run(asked.folder, asked.seeds)
     elif asked.what == "choose":
