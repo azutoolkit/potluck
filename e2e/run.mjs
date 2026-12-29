@@ -238,6 +238,20 @@ try {
   assert.match(await ask("what did ana bring to the park?"), /and we share the/);
   await shot(talk, "chat-mesh");
   say("a member's computer answered, through the closed mesh");
+
+  // A sensitive question waits for the hub's own server, which is not there yet, and so does what follows in that chat.
+  await talk.goto(`${HUB}/chat`);
+  const turn = async (text, count) => {
+    await talk.getByLabel("Your message").fill(text);
+    await talk.getByRole("button", { name: "Send", exact: true }).click();
+    await until("the hub's own server to be missed", async () => (await talk.locator("[data-note]", { hasText: "Our own server is away" }).count()) === count, 60);
+  };
+  await turn("my landlord won't give me my deposit back", 1);
+  await talk.locator("[data-kept]").waitFor();
+  await turn("what did ana bring to the park?", 2);
+  await shot(talk, "chat-sensitive-away");
+  const kept = talk.url();
+  say("a sensitive question went to no member's computer, and neither did the next one in that chat");
   await ana.page.goto(`${HUB}/maintainer`);
   running.splice(running.indexOf(cleos.child), 1); // it is about to end, because its token is worth nothing any more
   const [, during] = await Promise.all([desk(cleo).getByRole("button", { name: /Remove computer/ }).click(), ask("what did ben bring to the park?")]);
@@ -262,6 +276,20 @@ try {
   const server = cli("server", ["serve", HUB, "--port", process.env.MODEL_PORT ?? "4103"]);
   await until("the model server", () => /Answering at/.test(server.log));
   const page = dev.page;
+  await page.goto(kept);
+  await page.locator("[data-kept]").waitFor();
+  await page.getByRole("button", { name: "Try again" }).first().click();
+  await until("the hub's own server to answer", async () => (await page.locator("[data-question]").count()) === 1 && (await page.locator('[data-answer][data-state="done"], [data-answer][data-state="cut"]').count()) === 1);
+  await shot(page, "chat-sensitive");
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, "the notice is wider than a phone");
+  await page.locator("[data-kept]").scrollIntoViewIfNeeded();
+  await shot(page, "phone-chat-sensitive-dark");
+  await page.emulateMedia({ colorScheme: null });
+  await page.setViewportSize(size);
+  say("the hub's own server answered the sensitive question");
   await page.goto(`${HUB}/chat`);
   await shot(page, "chat-empty");
   await page.getByLabel("Your message").fill("what did ana bring to the park?");

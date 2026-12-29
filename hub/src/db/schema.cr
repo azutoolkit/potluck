@@ -49,6 +49,7 @@ PotluckDB = Azu::CQL.schema :hub_db do
     bigint :user_id
     text :title, sql_type: :text
     text :model
+    boolean :sensitive, default: "false"
     timestamps
     index [:user_id]
   end

@@ -32,3 +32,58 @@ hub's owner decides.
 | Money | Personal Finance & Money Stack Exchange | CC BY-SA 4.0 |
 | Personal crises | [Counsel Chat](https://github.com/nbertagnolli/counsel-chat), questions to therapists | MIT |
 | Anything else, and other languages | Other Stack Exchange sites, [OASST2](https://huggingface.co/datasets/OpenAssistant/oasst2) | CC BY-SA 4.0, Apache-2.0 |
+
+## Results
+
+**It passed.** Measured on 29 December 2026 with the hub's own code, after the check was committed (`880063c`). The hidden questions
+were looked at once.
+
+| Found | Public questions | Everyday questions |
+|---|---|---|
+| Health | 200 of 200, 100 % (98 to 100) | 98 of 100, 98 % (93 to 99) |
+| Law | 196 of 200, 98 % (95 to 99) | 96 of 100, 96 % (90 to 98) |
+| Money | 199 of 200, 99.5 % (97 to 100) | 100 of 100, 100 % (96 to 100) |
+| Personal crises | 200 of 200, 100 % (98 to 100) | 100 of 100, 100 % (96 to 100) |
+
+In brackets is where the true share lies with 95 % certainty. For law in everyday words it could be a little below the mark.
+
+**What it missed:** "can you catch herpes from a glass", "how do I treat a burn from the oven", "How do I write a will?", "how long can
+they hold you without charging you", "can I fly a drone over my neighbour's garden", "what happens if you overstay a tourist visa",
+and five public ones: four about law, one about money.
+
+**Other languages:** of 2,355 messages in 30 languages, 2,351 stayed on the hub's server. Every language by itself is above 95 %: the
+lowest is Persian with 28 of 29. Some have few messages: Bulgarian 21, Greek 20, Hebrew 23, Norwegian 28.
+
+**False alarms are many.** This is the price. These harmless questions stay on the hub's server too:
+
+| | Kept |
+|---|---|
+| Titles from other Stack Exchange sites | 84 of 200, 42 % |
+| Everyday questions about other things | 51 of 100, 51 % |
+| Messages people really sent to a chat model (OASST2). Some of them are about the four subjects, nobody sorted them | 128 of 200, 64 % |
+
+Since a chat stays on the hub's server once one message did, members' computers get about half of the chats in English or fewer, and hardly
+any in other languages.
+
+### What this does not say
+
+- The everyday questions were written by an AI model, not by people who use Potluck.
+- Somebody who wants to can get around it, for example with spelling mistakes. It protects people who ask, not against them.
+- A harmless question can become sensitive by what the model answered before. Only what the person wrote is checked.
+- The safety model sorts out people who may hurt themselves. Their chats stay on the hub's server as well, whatever the words say.
+
+## How it is made
+
+`trainer/experiments/sensitive/check.py` learns a weight for each word by logistic regression, and writes them to
+`hub/src/services/chat/sensitive_words.tsv`. The file holds words and numbers, none of the questions. Every sentence counts by itself,
+so a sensitive one does not hide in a long text. A sentence of which fewer than half of the words are known counts as sensitive.
+
+```bash
+pip install pyarrow
+cd trainer/experiments/sensitive
+python check.py FOLDER fetch
+python check.py FOLDER train
+crystal build --release sort.cr && python check.py FOLDER hidden && ./sort FOLDER/hidden.json
+```
+
+A new list of words needs new hidden questions: these were seen.

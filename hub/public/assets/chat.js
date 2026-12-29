@@ -11,7 +11,8 @@
   var writing = null;
 
   var NOTES = {
-    stopped: "You stopped this answer.", failed: "No answer came. Try again in a moment.", cut: "This answer reached the longest length.",
+    stopped: "You stopped this answer.", failed: "No answer came. Try again in a moment.",
+    away: "Our own server is away. Members' computers do not get this chat, so try again later.", cut: "This answer reached the longest length.",
     writing: "This answer was not finished.", pending: "This answer was not finished."
   };
 
@@ -42,7 +43,14 @@
     item.dataset.answer = id;
     $("tools", item).hidden = true;
     $("model", item).textContent = model;
+    $("care", item).hidden = $("kept").hidden;
     return item;
+  }
+
+  // From here on only the hub's own server answers this chat.
+  function keep() {
+    $("kept").hidden = false;
+    list.querySelectorAll("[data-care]").forEach(function (line) { line.hidden = false; });
   }
 
   // The new chat's place in the list.
@@ -81,6 +89,9 @@
       var message = JSON.parse(event.data);
       if (message.kind === "waiting") {
         note.textContent = Number(message.text) > 0 ? message.text + " people are before you." : "You are next.";
+      } else if (message.kind === "kept") {
+        keep();
+        toEnd();
       } else if (message.kind === "text") {
         if (!paragraph) { paragraph = document.createElement("p"); paragraph.className = "whitespace-pre-wrap"; body.replaceChildren(paragraph); }
         note.textContent = "";

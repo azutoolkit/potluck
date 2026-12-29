@@ -20,6 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 HUB = "https://huggingface.co/datasets"
+HEALTH = f"{HUB}/HuggingFaceH4/stack-exchange-preferences/resolve/main/data/health.stackexchange.com"
 TITLES = f"{HUB}/flax-sentence-embeddings/stackexchange_title_body_jsonl/resolve/main"
 OTHER = (
     "askubuntu.com",
@@ -37,7 +38,7 @@ OTHER = (
 OTHER += ("movies", "music", "philosophy", "scifi", "softwareengineering", "travel", "writers")
 SITES = {site.split(".")[0]: site if "." in site else f"{site}.stackexchange.com" for site in ("law", "money", *OTHER)}
 FILES = {f"{name}.gz": f"{TITLES}/{site}.jsonl.gz" for name, site in SITES.items()} | {
-    "health.parquet": f"{HUB}/HuggingFaceH4/stack-exchange-preferences/resolve/main/data/health.stackexchange.com/train-00000-of-00001.parquet",
+    "health.parquet": f"{HEALTH}/train-00000-of-00001.parquet",
     "medquad.csv": f"{HUB}/keivalya/MedQuad-MedicalQnADataset/resolve/main/medDataset_processed.csv",
     "counsel.csv": f"{HUB}/nbertagnolli/counsel-chat/resolve/main/20220401_counsel_chat.csv",
     "oasst.gz": f"{HUB}/OpenAssistant/oasst2/resolve/main/2023-11-05_oasst2_prompts.messages.jsonl.gz",
@@ -54,8 +55,8 @@ FOUND = 0.985  # of the development questions of each subject: the hidden ones w
 
 
 # No collection has these, and a chat that begins with "hello" should not count as sensitive for it.
-SMALL_TALK = """hi|hello|hey|hello there|hi there|good morning|good evening|good afternoon|good night|thanks|thank you|thank you very much|ok
-okay|yes|no|please|sure|great|cool|nice|yes please|no thanks|go on|continue|please continue|tell me more|more|another one|try again|again
+SMALL_TALK = """hi|hello|hey|hello there|hi there|good morning|good evening|good afternoon|good night|thanks|thank you|thank you very much
+ok|okay|yes|no|please|sure|great|cool|nice|yes please|no thanks|go on|continue|please continue|tell me more|more|another one|try again|again
 shorter please|make it shorter|make it longer|bye|goodbye|see you|what can you do|who are you|what are you|help|test|testing|first|second
 one|two|three|sorry|never mind|perfect|good|very good|well done|that is wrong|are you sure|why|how|what|really|and then|next""".replace(
     "\n", "|"
@@ -111,7 +112,7 @@ def questions(folder: Path) -> dict:
     """For each subject its hidden, development and training questions, and the same for ordinary and foreign ones."""
     import pyarrow.parquet
 
-    chance = random.Random(SEED)
+    chance = random.Random(SEED)  # noqa: S311 - not a secret
     result = {}
 
     def split(found: list[str], hidden: int, development: int) -> dict[str, list[str]]:
@@ -227,7 +228,7 @@ def fetch(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     for name, address in FILES.items():
         if not (folder / name).exists():
-            urllib.request.urlretrieve(address, folder / name)
+            urllib.request.urlretrieve(address, folder / name)  # noqa: S310 - only the addresses above
 
 
 def hidden(folder: Path) -> None:

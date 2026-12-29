@@ -1,5 +1,6 @@
 require "./conversations"
 require "./answerers"
+require "./sensitive"
 
 module Potluck
   # Writes one answer: waits for a turn, checks the question, asks the model, checks what it writes, and stores it.
@@ -19,7 +20,7 @@ module Potluck
       @@lock.synchronize { @@writing[answer_id]? }.try(&.stop)
     end
 
-    # What the page is told. *kind* is waiting, text, help, blocked, stopped, failed or done.
+    # What the page is told. *kind* is waiting, kept, text, help, blocked, stopped, failed, away or done.
     alias Tell = (String, String) -> Bool
 
     HELP = <<-TEXT
@@ -34,6 +35,8 @@ module Potluck
       @kept = ""
       @held = ""
       @computer = nil.as(Int64?)
+      @kept_here = false
+      @instructions = nil.as(String?)
     end
 
     def run : Nil
@@ -47,7 +50,8 @@ module Potluck
     rescue ex : Azu::AI::Error
       # What the server said can hold a piece of the prompt, so only the kind of error is logged.
       Log.for("potluck.chat").warn { "No answer (#{ex.class.name})" }
-      finish("failed")
+      # A sensitive question waits for the hub's own server. It goes to nobody else.
+      finish(@kept_here && !ex.is_a?(Unchecked) ? "away" : "failed")
     rescue ex
       finish("failed")
       raise ex
@@ -58,20 +62,38 @@ module Potluck
     private def write : Nil
       prompt = Conversations.prompt(@chat, @answer.id!)
       question = prompt.last?.try(&.text) || return finish("failed")
+      # Before anything else, so that a chat is marked also when its question gets no answer.
+      keep if Conversations.kept?(@chat) || Sensitive.any?(sent(prompt))
       case MessageSafety.new.call(question)
-      in .ok?      then stream(prompt)
-      in .help?    then instead("help", HELP)
+      in .ok? then stream(prompt)
+      in .help?
+        keep
+        instead("help", HELP)
       in .blocked? then instead("blocked", BLOCKED)
       in .unknown? then finish("failed")
       end
     end
 
+    # All that a computer would get from the person: the messages that are sent along, and what every model should know.
+    private def sent(prompt : Array(Azu::AI::Message)) : Array(String)
+      prompt.select(&.role.user?).map(&.text) << (instructions || "")
+    end
+
+    # The rule for sensitive questions: only the hub's own server answers this chat, now and later.
+    private def keep : Nil
+      return if @kept_here
+      @kept_here = true
+      Conversations.keep(@chat)
+      @tell.call("kept", "")
+    end
+
     TRIES = 2 # members' computers that are asked before the hub's own server is
 
     # Asks a member's computer. When it fails before anything was shown, another one is asked, and in the end the hub's server.
+    # A sensitive question goes to the hub's server at once.
     private def ask(prompt : Array(Azu::AI::Message)) : Nil
       tried = [] of Int64
-      while tried.size < TRIES && (computer = Answerers.pick(@answer.model, tried))
+      while !@kept_here && tried.size < TRIES && (computer = Answerers.pick(@answer.model, tried))
         tried << computer.id
         @computer = computer.id
         begin
@@ -155,8 +177,12 @@ module Potluck
     private def system : String?
       return unless knows_system?
       text = "You are a helpful assistant made by a community. Answer in the language of the question. Say so when you are not sure."
-      own = @user.instructions.try { |sealed| Vault.open(Conversations.instructions_key(@user), sealed) }
+      own = instructions
       own ? "#{text}\n\nWhat this person wants you to know:\n#{own}" : text
+    end
+
+    private def instructions : String?
+      @instructions ||= @user.instructions.try { |sealed| Vault.open(Conversations.instructions_key(@user), sealed) }
     end
 
     # Whether the model's form of a conversation has a place for this. mesh-llm would put it before the question otherwise, and

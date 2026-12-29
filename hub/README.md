@@ -24,6 +24,7 @@ for them. All other settings are in [.env.example](.env.example).
 |---|---|
 | `src/services/training/` | The public record, signatures, rounds, files, releases, concerns |
 | `src/services/chat/` | Encrypted chats, the waiting line, checked answers, reports |
+| `src/services/chat/sensitive.cr` | Which questions stay on the hub's own server: [how well it tells](../docs/sensitive.md) |
 | `src/ai/message_safety.cr` | What the safety model is asked, and how its answer is read |
 | `src/runs/model_release_run.cr` | A release that waits for two maintainers |
 | `src/endpoints/agent_tools/` | What a member's computer may do |

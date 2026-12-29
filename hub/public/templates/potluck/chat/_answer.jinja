@@ -2,7 +2,7 @@
   <div class="card-box px-4 py-3.5 group-data-[state=help]:border-l-4 group-data-[state=help]:border-l-info">
     <div class="mb-3 flex items-center justify-between gap-3 border-b border-base-300 pb-2 font-mono text-xs text-base-content/75"><h2 class="truncate" data-model>{{ line.model }}</h2>{% if safety %}<span class="hidden shrink-0 items-center gap-1 text-success group-data-[state=done]:inline-flex"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"/></svg>safety checked</span>{% endif %}</div>
     <p class="mb-2 hidden items-center gap-2 text-sm font-semibold text-info group-data-[state=help]:flex"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#help"/></svg>Someone can help you right now</p>
-    <div class="prose-chat text-[0.9375rem]" data-body>{{ line.html | safe }}</div><p class="mt-1 text-sm text-base-content/75" data-note></p>
+    <div class="prose-chat text-[0.9375rem]" data-body>{{ line.html | safe }}</div><p class="mt-1 text-sm text-base-content/75" data-note></p><p class="mt-2 text-xs text-base-content/75" data-care {% if not kept %}hidden{% endif %}>Not professional advice.</p>
   </div>
   <div class="mt-1 flex gap-1" data-tools><button class="message-tool" type="button" data-copy-answer><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-label>Copy</span></button><button class="message-tool" type="button" data-again><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#retry"/></svg>Try again</button><button class="message-tool" type="button" data-report><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flag"/></svg>Report</button></div>
 </article>

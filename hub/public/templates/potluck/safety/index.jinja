@@ -7,6 +7,7 @@
     <li>Your chats are never public and never used for training.</li>
     <li>They are encrypted in our database. You can download or delete them.</li>
     <li>The computer that answers gets your messages without your name or account. Whoever runs it could still read them, so leave out secrets. A maintainer approves each of these computers, and can remove it.</li>
+    <li id="sensitive">Questions about health, law, money and personal crises are answered by our own server only. So is everything else in that chat from then on, and whatever we cannot read as English. If that server is away, you get no answer rather than one from a member's computer. The words of a question decide this. In our test they found 96 to 100 of 100 such questions, so a few are missed. About half of all other questions stay with us too. Our database notes that a chat is one of these, and not why.</li>
     <li>Nobody can prove which model a member's computer really used. What it writes is checked for safety like any answer, and you can report it.</li>
     <li>{% if checked %}A separate model on our own server checks each question and each part of an answer before it is shown. It sometimes misses something, or stops something harmless.{% else %}This server runs without the safety check. That is only allowed for development.{% endif %}</li>
     <li>An answer is shown as plain text with simple formatting. It cannot load pictures or run anything.</li>

@@ -7,6 +7,8 @@ class Chat
   property user_id : Int64
   property title : String
   property model : String
+  # It stays on the hub's own server, for good.
+  property sensitive : Bool = false
   property created_at : Time?
   property updated_at : Time?
 

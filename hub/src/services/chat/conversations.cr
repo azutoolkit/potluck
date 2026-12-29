@@ -48,7 +48,7 @@ module Potluck
 
     def self.rename(chat : ::Chat, title : String) : Nil
       chat.title = Vault.seal(chat.id!, title)
-      chat.save!
+      save(chat)
     end
 
     def self.lines(chat : ::Chat) : Array(Line)
@@ -69,7 +69,7 @@ module Potluck
         end
         chat.model = model
         chat.title = Vault.seal(chat.id!, headline(text)) if chat.title.empty?
-        chat.save!
+        save(chat)
         add(chat, "user", text, "done", "")
         {chat, add(chat, "assistant", "", "pending", model)}
       end
@@ -86,7 +86,7 @@ module Potluck
           question.save!
         end
         chat.model = model
-        chat.save!
+        save(chat)
         add(chat, "assistant", "", "pending", model)
       end
     end
@@ -123,6 +123,16 @@ module Potluck
       picked.map { |line| line.from_person? ? Azu::AI::Message.user(line.text) : Azu::AI::Message.assistant(line.text) }
     end
 
+    # From now on no member's computer gets anything of this chat. Writes only this column, so that nothing takes it back.
+    def self.keep(chat : ::Chat) : Nil
+      ::Chat.update_by({:id => chat.id!} of Symbol => DB::Any, {:sensitive => true} of Symbol => DB::Any)
+    end
+
+    # As the database has it: another answer in the same chat may have changed it.
+    def self.kept?(chat : ::Chat) : Bool
+      ::Chat.find?(chat.id!).try(&.sensitive) != false
+    end
+
     def self.delete(chat : ::Chat) : Nil
       Potluck.atomically do
         ::ChatMessage.where(chat_id: chat.id!).all.each(&.delete!)
@@ -133,6 +143,14 @@ module Potluck
     # How many questions the person asked since midnight (UTC), and how many a day has.
     def self.allowance(user : ::User) : {Int32, Int32}
       Usage.shared.of(user)
+    end
+
+    # Saves the title and the model. An answer that is written meanwhile may have marked the chat, and that stays.
+    private def self.save(chat : ::Chat) : Nil
+      Potluck.atomically do
+        chat.sensitive ||= ::Chat.lock(:update).where(id: chat.id!).first.try(&.sensitive) || false
+        chat.save!
+      end
     end
 
     private def self.count!(user : ::User) : Nil

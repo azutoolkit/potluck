@@ -92,7 +92,9 @@ the chat.
 
 Members' computers answer through a closed mesh made with [mesh-llm](https://github.com/Mesh-LLM/mesh-llm). `potluck` downloads
 one fixed version of it, checks its hash and runs it locked in. The hub picks an approved computer that is not busy, and tries
-a second one when the first fails. When nobody can answer, it asks its own server (`AI_URL`), if there is one. Computers serve
+a second one when the first fails. When nobody can answer, it asks its own server (`AI_URL`). Questions about
+health, law, money and personal crises go to that server only, and about half of all others do too, because the hub would rather
+keep one too many ([how well it tells them apart](docs/sensitive.md)). So a hub needs a server of its own. Computers serve
 the newest released model. Older ones, and questions that are too long for the model, are answered by the hub's own server only.
 
 ### With a real model

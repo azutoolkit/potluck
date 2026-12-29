@@ -87,7 +87,7 @@ describe Potluck::Answering do
     with_safety do
       fake = models("never") { |text| text.includes?("bomb") ? "weapons" : "ok" }
       _, told, line = answer(World.user, "a bomb")
-      told.map(&.first).should eq(["blocked"])
+      told.map(&.first).should eq(["kept", "blocked"])
       line.state.should eq("blocked")
       fake.requests.map(&.model).should eq(["guard"])
     end
