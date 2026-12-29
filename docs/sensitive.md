@@ -87,3 +87,18 @@ crystal build --release sort.cr && python check.py FOLDER hidden && ./sort FOLDE
 ```
 
 A new list of words needs new hidden questions: these were seen.
+
+## Fewer false alarms: written before the second check was made
+
+The first check keeps about half of the harmless questions on the hub's server as well. A second one is to keep fewer, and to find as
+many sensitive ones. This part and new everyday questions (`trainer/experiments/sensitive/second/`) were committed before the work on it.
+
+- **The mark stays.** In each of the four subjects at least 95 % are found, of 200 public and 100 everyday questions, each by itself. Each
+  other language: at least 95 %.
+- **All hidden questions are new.** The everyday ones were written by the same AI model as the first, which had seen what the first check
+  missed. The public ones are drawn anew and left out of everything the second check learns from. The first check did learn from some of
+  them. The old hidden questions may now be used to adjust it.
+- **It has to be better.** Over the harmless questions of all three kinds (100 everyday, 200 titles, 200 chat messages), the mean share of
+  false alarms must be lower than the first check's on the same questions, by more than chance: the 95 % range of the difference must not
+  reach zero.
+- If it misses the mark anywhere, or is not better, the first check stays. The hidden questions are looked at once.
