@@ -152,10 +152,20 @@ module Potluck
       @tell.call(state, Markdown.render(@kept))
     end
 
-    private def system : String
+    private def system : String?
+      return unless knows_system?
       text = "You are a helpful assistant made by a community. Answer in the language of the question. Say so when you are not sure."
       own = @user.instructions.try { |sealed| Vault.open(Conversations.instructions_key(@user), sealed) }
       own ? "#{text}\n\nWhat this person wants you to know:\n#{own}" : text
+    end
+
+    # Whether the model's form of a conversation has a place for this. mesh-llm would put it before the question otherwise, and
+    # a model that never learned such texts answers with nonsense, or not at all. The judges did not measure it like that either.
+    private def knows_system? : Bool
+      run = ::ReleasedModel.find_by(name: @answer.model).try { |model| ::TrainingRun.find?(model.training_run_id) } || return true
+      base = JSON.parse(run.job)["base"]
+      form = {"chat_template.jinja", "tokenizer_config.json"}.compact_map { |name| base[name]?.try(&.as_s) }.map { |sha| Blobs.path(sha) }.find { |path| File.exists?(path) }
+      form.nil? || File.read(form).includes?("system")
     end
   end
 end
