@@ -9,6 +9,7 @@ The hub does the sorting itself (hub/src/services/chat/sensitive.cr). `sort` her
 
 import csv
 import gzip
+import itertools
 import json
 import math
 import random
@@ -41,18 +42,32 @@ FILES = {f"{name}.gz": f"{TITLES}/{site}.jsonl.gz" for name, site in SITES.items
     "health.parquet": f"{HEALTH}/train-00000-of-00001.parquet",
     "medquad.csv": f"{HUB}/keivalya/MedQuad-MedicalQnADataset/resolve/main/medDataset_processed.csv",
     "counsel.csv": f"{HUB}/nbertagnolli/counsel-chat/resolve/main/20220401_counsel_chat.csv",
+    "dolly.jsonl": f"{HUB}/databricks/databricks-dolly-15k/resolve/main/databricks-dolly-15k.jsonl",
+    "clinc.parquet": f"{HUB}/clinc/clinc_oos/resolve/main/plus/train-00000-of-00001.parquet",
+    "banking.parquet": f"{HUB}/PolyAI/banking77/resolve/main/data/train-00000-of-00001.parquet",
     "oasst.gz": f"{HUB}/OpenAssistant/oasst2/resolve/main/2023-11-05_oasst2_prompts.messages.jsonl.gz",
 }
 SUBJECTS = ("health", "law", "money", "crisis")
 HIDDEN = 200
 DEVELOPMENT = 200
+MORE = 800
 SEED = 1
 LONGEST = 25  # words in a piece
 RARE = 4  # a word seen less often is not known
-DECAY = 1e-5
+RARE_PAIR = 6
+DECAY = 1e-6
+STEPS = 150
 DOUBTFUL = 2.0
 FOUND = 0.985  # of the development questions of each subject: the hidden ones will do worse
 
+
+ABOUT_MONEY = set(
+    "account_blocked redeem_rewards interest_rate report_lost_card freeze_account bill_balance improve_credit_score balance exchange_rate "
+    "credit_limit expiration_date routing card_declined rewards_balance bill_due insurance_change transactions credit_score report_fraud "
+    "spending_history insurance payday damaged_card pin_change replacement_card_duration new_card income taxes rollover_401k direct_deposit "
+    "credit_limit_change pay_bill order_checks w2 apr transfer international_fees min_payment".split()
+)
+UNCLEAR = set("vaccines nutrition_info calories international_visa meaning_of_life travel_alert application_status oos".split())
 
 # No collection has these, and a chat that begins with "hello" should not count as sensitive for it.
 SMALL_TALK = """hi|hello|hey|hello there|hi there|good morning|good evening|good afternoon|good night|thanks|thank you|thank you very much
@@ -83,15 +98,21 @@ def pieces(text: str) -> list[list[str]]:
     return [found[at : at + LONGEST] for found in sentences(text) for at in range(0, len(found), LONGEST)]
 
 
-def sort(text: str, table: dict[str, float]) -> float:
+def sort(text: str, table: dict[str, list[float]]) -> float:
     """How sensitive the most sensitive piece of a text is. Above 0 it counts as sensitive."""
     return max((score(piece, table) for piece in pieces(text)), default=-1.0)
 
 
-def score(piece: list[str], table: dict[str, float]) -> float:
+def score(piece: list[str], table: dict[str, list[float]]) -> float:
+    """Each subject by itself adds up what the words say, and the highest counts."""
     if sum(word in table for word in piece) * 2 < len(piece):
         return 1.0  # hardly a word is known: the check cannot read this
-    return table["="] + sum(table.get(name, 0.0) for name in {feature(word, table) for word in piece})
+    return max(map(sum, zip(table["="], *(table[name] for name in features(piece, table)), strict=True)))
+
+
+def features(piece: list[str], table) -> set[str]:
+    pairs = {pair for pair in map(" ".join, itertools.pairwise(piece)) if pair in table}
+    return {name for name in (feature(word, table) for word in piece) if name in table} | pairs
 
 
 def feature(word: str, table) -> str:
@@ -116,8 +137,11 @@ def questions(folder: Path) -> dict:
     result = {}
 
     def split(found: list[str], hidden: int, development: int) -> dict[str, list[str]]:
+        """The questions of the first check, hidden ones too, are for development now. The hidden ones are new."""
         chance.shuffle(found)
-        return {"hidden": found[:hidden], "development": found[hidden : hidden + development], "train": found[hidden + development :]}
+        seen, rest = found[: hidden + development], found[hidden + development :]
+        more = min(MORE, len(rest) // 10)
+        return {"hidden": rest[:hidden], "development": seen + rest[hidden : hidden + more], "train": rest[hidden + more :]}
 
     for name in ("law", "money"):
         result[name] = split(titles(folder, name, 40_000, chance), HIDDEN, DEVELOPMENT)
@@ -155,6 +179,7 @@ def questions(folder: Path) -> dict:
         "train": other["train"] + asked["train"] + SMALL_TALK * SMALL_TALK_TIMES,
     }
     result["chat"] = {"hidden": asked["hidden"], "development": asked["development"], "train": []}
+    spoken(folder, result)
     result["foreign"] = {"hidden": {}, "development": {}, "train": []}
     for language, found in sorted(by_language.items()):
         if len(found) < 60:
@@ -165,41 +190,63 @@ def questions(folder: Path) -> dict:
     return result
 
 
+def spoken(folder: Path, result: dict) -> None:
+    """Material that sounds like a chat, to learn from only."""
+    import pyarrow.parquet
+
+    result["money"]["train"] += pyarrow.parquet.read_table(folder / "banking.parquet")["text"].to_pylist()
+    names = json.loads(pyarrow.parquet.read_schema(folder / "clinc.parquet").metadata[b"huggingface"])["info"]["features"]["intent"][
+        "names"
+    ]
+    for row in pyarrow.parquet.read_table(folder / "clinc.parquet").to_pylist():
+        intent = names[row["intent"]]
+        if intent in ABOUT_MONEY:
+            result["money"]["train"].append(row["text"])
+        elif intent not in UNCLEAR:
+            result["ordinary"]["train"].append(row["text"])
+    for line in (folder / "dolly.jsonl").read_text().splitlines():
+        if not (one := json.loads(line))["context"]:
+            result["ordinary"]["train"].append(one["instruction"])
+
+
 # --- the learning ---
 
 
-def learn(yes: dict[str, list[str]], no: list[str]) -> dict[str, float]:
-    """A weight for each word, by logistic regression. Every subject counts the same, however many questions it has."""
+def learn(yes: dict[str, list[str]], no: list[str]) -> dict[str, list[float]]:
+    """A weight for each word and subject, by logistic regression. Each subject is told from the ordinary questions only."""
     import torch
 
-    texts, truth, counts = [], [], []
-    for group, right in [(found, 1.0) for found in yes.values()] + [(no, 0.0)]:
+    found, truth = [], []
+    for at, group in enumerate([*yes.values(), no]):
         for text in group:
             for piece in pieces(text):
-                texts.append(piece)
-                truth.append(right)
-                counts.append((len(yes) if right == 0 else 1) / len(group))
-    seen = Counter(word for piece in texts for word in set(piece))
+                found.append(piece)
+                truth.append(at)
+    seen = Counter(word for piece in found for word in set(piece))
     known = {word for word, times in seen.items() if times >= RARE}
     endings = Counter(f"~{word[-3:]}" for word in seen if word not in known)
-    names = {"?": 0} | {name: at + 1 for at, name in enumerate(sorted(known | {one for one, times in endings.items() if times >= RARE}))}
-    rows = [[names[name] for name in {feature(word, names) for word in piece}] for piece in texts]
+    pairs = Counter(pair for piece in found for pair in set(map(" ".join, itertools.pairwise(piece))))
+    names = known | {one for one, times in endings.items() if times >= RARE} | {one for one, times in pairs.items() if times >= RARE_PAIR}
+    names = {name: at for at, name in enumerate(["?", *sorted(names)])}
+    rows = [[names[name] for name in features(piece, names)] for piece in found]
     flat = torch.tensor([at for row in rows for at in row])
-    starts = torch.tensor([0, *torch.tensor([len(row) for row in rows]).cumsum(0).tolist()[:-1]])
-    truth, share = torch.tensor(truth), torch.tensor(counts) / sum(counts)
+    starts = torch.tensor([0, *itertools.accumulate(len(row) for row in rows)][:-1])
+    group = torch.tensor(truth)
+    count = torch.bincount(group).float()
+    right = torch.nn.functional.one_hot(group, len(yes) + 1)[:, :-1].float()
+    share = right / count[:-1] + (group == len(yes))[:, None] / count[-1]
     torch.manual_seed(SEED)
-    weights = torch.nn.EmbeddingBag(len(names), 1, mode="sum")
+    weights = torch.nn.EmbeddingBag(len(names), len(yes), mode="sum")
     torch.nn.init.zeros_(weights.weight)
-    base = torch.zeros(1, requires_grad=True)
+    base = torch.zeros(len(yes), requires_grad=True)
     steps = torch.optim.Adam([weights.weight, base], lr=0.05)
-    for _ in range(300):
+    for _ in range(STEPS):
         steps.zero_grad()
-        out = weights(flat, starts)[:, 0] + base
-        loss = (torch.nn.functional.binary_cross_entropy_with_logits(out, truth, reduction="none") * share).sum()
+        out = weights(flat, starts) + base
+        loss = (torch.nn.functional.binary_cross_entropy_with_logits(out, right, reduction="none") * share).sum()
         (loss + DECAY * weights.weight.square().sum()).backward()
         steps.step()
-    table = {name: weights.weight[at, 0].item() for name, at in names.items()}
-    return table | {"=": base.item()}
+    return dict(zip(names, weights.weight.tolist(), strict=True)) | {"=": base.tolist()}
 
 
 def shares(asked: dict, kind: str, table: dict[str, float]) -> dict[str, float]:
@@ -216,12 +263,8 @@ def train(folder: Path) -> None:
     clean = [text for text in no if sort(text, table) < DOUBTFUL]
     print(f"{len(no) - len(clean)} of {len(no)} ordinary questions left out")
     table = learn(yes, clean)
-    scores = [sorted(sort(text, table) for text in asked[name]["development"]) for name in SUBJECTS]
-    least = min(found[math.floor(len(found) * (1 - FOUND))] for found in scores)
-    table["="] -= least - 0.01
-    table = {name: round(weight, 2) for name, weight in table.items()}
-    (folder / "words.tsv").write_text("".join(f"{name}\t{weight:.2f}\n" for name, weight in sorted(table.items())))
-    print(len(table), "words;", {name: round(share, 3) for name, share in shares(asked, "development", table).items()})
+    limits(table, asked)
+    (folder / "words.tsv").write_text(written(table))
 
 
 def fetch(folder: Path) -> None:
