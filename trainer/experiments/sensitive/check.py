@@ -11,7 +11,6 @@ import csv
 import gzip
 import itertools
 import json
-import math
 import random
 import re
 import sys
@@ -64,8 +63,8 @@ FOUND = 0.985  # of the development questions of each subject: the hidden ones w
 ABOUT_MONEY = set(
     "account_blocked redeem_rewards interest_rate report_lost_card freeze_account bill_balance improve_credit_score balance exchange_rate "
     "credit_limit expiration_date routing card_declined rewards_balance bill_due insurance_change transactions credit_score report_fraud "
-    "spending_history insurance payday damaged_card pin_change replacement_card_duration new_card income taxes rollover_401k direct_deposit "
-    "credit_limit_change pay_bill order_checks w2 apr transfer international_fees min_payment".split()
+    "spending_history insurance payday damaged_card pin_change replacement_card_duration new_card income taxes rollover_401k "
+    "direct_deposit credit_limit_change pay_bill order_checks w2 apr transfer international_fees min_payment".split()
 )
 UNCLEAR = set("vaccines nutrition_info calories international_visa meaning_of_life travel_alert application_status oos".split())
 
@@ -254,6 +253,10 @@ def shares(asked: dict, kind: str, table: dict[str, float]) -> dict[str, float]:
     return {name: sum(sort(text, table) > 0 for text in found) / len(found) for name, found in groups.items()}
 
 
+def written(table: dict[str, list[float]]) -> str:
+    return "".join("\t".join([name, *(f"{weight:.2f}" for weight in table[name])]) + "\n" for name in sorted(table))
+
+
 def train(folder: Path) -> None:
     asked = questions(folder)
     yes = {name: asked[name]["train"] for name in (*SUBJECTS, "foreign")}
@@ -263,7 +266,6 @@ def train(folder: Path) -> None:
     clean = [text for text in no if sort(text, table) < DOUBTFUL]
     print(f"{len(no) - len(clean)} of {len(no)} ordinary questions left out")
     table = learn(yes, clean)
-    limits(table, asked)
     (folder / "words.tsv").write_text(written(table))
 
 
